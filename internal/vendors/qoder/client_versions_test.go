@@ -14,7 +14,7 @@ func TestCLIClientVersionHeadersAndPayload(t *testing.T) {
 	}
 	client := NewBearerClient(&SessionContext{
 		Info: "test-info", CosyKey: "test-key",
-		Identity: AuthIdentity{Uid: "test-user"},
+		Identity:  AuthIdentity{Uid: "test-user"},
 		MachineId: "test-machine", MachineToken: "test-token", MachineType: "test-type",
 	})
 	headers, err := client.buildHeaders("/api/test", "{}", "application/json", nil)
