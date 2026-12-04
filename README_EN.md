@@ -47,14 +47,7 @@ If this project helps you, a Star would mean a lot.
 
 ## Quick Start
 
-### Option 1: Install via CPA Plugin Store (Recommended)
-
-This plugin is listed in the official CLIProxyAPI plugin registry:
-
-1. Open the CLIProxyAPI Admin Panel → **Plugin Store**.
-2. Search for **FreeTier 2API** and click Install.
-
-### Option 2: Manual Installation from Releases
+### Option 1: Manual Installation from Releases
 
 Download the archive for your platform from [Releases](https://github.com/Likhixang/cpa-freetier2api-plugin/releases), extract the shared library (`freetier2api.so` / `freetier2api.dylib` / `freetier2api.dll`) into your CPA plugins directory, and enable it in `config.yaml`:
 
@@ -68,7 +61,7 @@ plugins:
       enabled_realms: "cn,global"
 ```
 
-### Option 3: Build from Source
+### Option 2: Build from Source
 
 Requires Go 1.24+ and a C compiler (`CGO_ENABLED=1`), or use the bundled Docker build script (`golang:1.24` Debian glibc image):
 

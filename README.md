@@ -46,14 +46,7 @@
 
 ## 快速开始
 
-### 方式一：通过 CPA 插件商店安装（推荐）
-
-本插件支持通过 CLIProxyAPI 插件商店安装：
-
-1. 打开 CLIProxyAPI 管理面板 → **插件商店**。
-2. 搜索 **FreeTier 2API** 并点击一键安装。
-
-### 方式二：手动安装 Release 动态库
+### 方式一：手动安装 Release 动态库
 
 从 [Releases](https://github.com/Likhixang/cpa-freetier2api-plugin/releases) 下载对应平台的归档包，解压后将动态库放入 CPA 插件目录，并在 `config.yaml` 中启用：
 
@@ -71,7 +64,7 @@ plugins:
 - macOS：`freetier2api-darwin-arm64.dylib` / `freetier2api-darwin-amd64.dylib`
 - Windows：`freetier2api-windows-amd64.dll`
 
-### 方式三：源码编译
+### 方式二：源码编译
 
 需 Go 1.24+ 与 C 编译器（启用 `CGO_ENABLED=1`），或直接使用内置构建脚本：
 
