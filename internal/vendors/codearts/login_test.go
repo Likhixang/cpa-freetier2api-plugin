@@ -63,6 +63,9 @@ func TestSubmitCallbackKeepsSessionTicket(t *testing.T) {
 	hostbridgetest.UseLoopbackHost(t)
 	var gotTicket, gotSecret string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("plugin-version"); got != "5.4.2" {
+			t.Errorf("plugin-version = %q, want 5.4.2", got)
+		}
 		gotTicket = r.URL.Query().Get("ticket_id")
 		gotSecret = r.URL.Query().Get("secret")
 		w.Header().Set("Content-Type", "application/json")

@@ -312,9 +312,10 @@ const (
 	ClientID = "codearts-agent"
 
 	// 授权链接里的 plugin-name / plugin-version：门户按这两个头识别调用方，
-	// 与官方 CodeArts Agent 插件保持一致（逆向自 huaweicloud.authentication）。
+	// 来自官方 IDE 26.11.400 内 huaweicloud.authentication/package.json；
+	// 授权扩展从自己的 packageJSON.version 读取，不能使用 IDE 版本或聊天 UA。
 	PluginName    = "snap_AIIDE"
-	PluginVersion = "5.2.0"
+	PluginVersion = "5.4.2"
 
 	// 本机回调：门户按授权链接里的 port 拼出 http://127.0.0.1:<port>/oauth/callback。
 	//
