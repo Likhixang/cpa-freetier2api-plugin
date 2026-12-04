@@ -235,7 +235,8 @@ type MachineIdentity struct {
 // Native 报告身份是否可用（token 与 type 必须成对，缺一不可）。
 func (m MachineIdentity) Native() bool { return m.Token != "" && m.Type != "" }
 
-// DesktopVersion 是活动平台认的桌面端版本（cosy-version 头）。
+// DesktopVersion 是活动平台认的桌面端版本（cosy-version 头，clienttype 10）。
+// 不与 CLI Version 或 IDE 安装包版本混用；可用 qoder_desktop_version 显式覆盖。
 const DesktopVersion = "0.4.8"
 
 // ResolveIdentity 组装本次请求要用的设备身份。

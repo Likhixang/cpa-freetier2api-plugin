@@ -51,7 +51,7 @@ func Checkin(ctx context.Context, baseURL string, cred *Credential) (*CheckinRes
 	if errReq != nil {
 		return nil, fmt.Errorf("build checkin request: %w", errReq)
 	}
-	ApplyUserAPIHeaders(req, cred.AccessTokenValue())
+	ApplyUserAPIHeaders(req, cred.AccessTokenValue(), cred.Realm())
 
 	resp, errDo := hostbridge.Client(ctx, 20*time.Second).Do(req)
 	if errDo != nil {
@@ -141,7 +141,7 @@ func reportLoginActive(ctx context.Context, baseURL string, cred *Credential) er
 	if errReq != nil {
 		return errReq
 	}
-	ApplyUserAPIHeaders(req, cred.AccessTokenValue())
+	ApplyUserAPIHeaders(req, cred.AccessTokenValue(), cred.Realm())
 	resp, errDo := hostbridge.Client(ctx, 20*time.Second).Do(req)
 	if errDo != nil {
 		// 传输层失败归 transient：宿主换号重试是安全的。

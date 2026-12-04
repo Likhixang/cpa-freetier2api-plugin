@@ -80,7 +80,7 @@ func TestGrantClientVersionIsVersioned(t *testing.T) {
 }
 
 // TestDefaultClientVersionIsVersioned 锁住版本号形态：上游 x-client-version
-// 带 v 前缀（v1.1.3），写成 1.1.3 会被当成非官方构建。
+// 保留既有的 v 前缀（当前 v1.2.7）；并不声称已验证新版服务端拒绝无前缀。
 func TestDefaultClientVersionIsVersioned(t *testing.T) {
 	if !strings.HasPrefix(DefaultClientVersion, "v") {
 		t.Fatalf("DefaultClientVersion = %q, 期望带 v 前缀", DefaultClientVersion)

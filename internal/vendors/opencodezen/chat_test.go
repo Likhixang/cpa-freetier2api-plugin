@@ -92,8 +92,8 @@ func TestDescendingTimePartEndsWithFFE(t *testing.T) {
 // 官方 packages/core/src/app.ts 的 App.useragent，版本取自官方
 // packages/cli/package.json。
 func TestUserAgentMatchesV2Shape(t *testing.T) {
-	if got := UserAgent(); got != "opencode/latest/2.1.4/cli" {
-		t.Fatalf("UserAgent = %q，期望 opencode/latest/2.1.4/cli", got)
+	if got := UserAgent(); got != "opencode/latest/2.4.4/cli" {
+		t.Fatalf("UserAgent = %q，期望 opencode/latest/2.4.4/cli", got)
 	}
 }
 

@@ -340,7 +340,7 @@ func normalizeSMSCode(raw string) (int64, error) {
 //
 // SMS 与 OAuth 只差请求头与超时；marshal、发送、读响应、错误分类完全一致，
 // 集中在这里，避免两条链路各维护一份会漂移的实现。
-func postLoginJSON(ctx context.Context, baseURL, path string, body any, what string, timeout time.Duration, applyHeaders func(*http.Request, string)) (json.RawMessage, error) {
+func postLoginJSON(ctx context.Context, baseURL, path string, body any, what string, timeout time.Duration, region Region, applyHeaders func(*http.Request, string, Region)) (json.RawMessage, error) {
 	encoded, errMarshal := json.Marshal(body)
 	if errMarshal != nil {
 		return nil, fmt.Errorf("marshal %s request: %w", what, errMarshal)
@@ -349,7 +349,7 @@ func postLoginJSON(ctx context.Context, baseURL, path string, body any, what str
 	if errReq != nil {
 		return nil, fmt.Errorf("build %s request: %w", what, errReq)
 	}
-	applyHeaders(req, "")
+	applyHeaders(req, "", region)
 
 	resp, errDo := hostbridge.Client(ctx, timeout).Do(req)
 	if errDo != nil {
@@ -400,7 +400,7 @@ func SendLoginCode(ctx context.Context, baseURL, phone string) (sessionKey strin
 		"phone":     phone,
 		"source_id": protocolName,
 		"device_id": deviceID,
-	}, "发送验证码", smsLoginTimeout, ApplyUserAPIHeaders)
+	}, "发送验证码", smsLoginTimeout, RegionCN, ApplyUserAPIHeaders)
 	if errPost != nil {
 		return "", core.ToPluginError(errPost)
 	}
@@ -442,7 +442,7 @@ func VerifyLoginCode(ctx context.Context, baseURL, sessionKey, phone, code strin
 		"platform":  "web",
 		"source_id": protocolName,
 		"device_id": deviceID,
-	}, "登录", smsLoginTimeout, ApplyUserAPIHeaders)
+	}, "登录", smsLoginTimeout, RegionCN, ApplyUserAPIHeaders)
 	if errPost != nil {
 		return nil, core.ToPluginError(errPost)
 	}
@@ -606,7 +606,7 @@ func (v oauthVendor) label() string {
 // 返回 enabled=false 不是错误：上游国际化构建会关掉这条登录方式，入口应当
 // 如实告诉用户「这家没有网页登录」，而不是把所有人都引到一次必然失败的滑块。
 func OAuthCaptchaConfig(ctx context.Context, baseURL string) (core.CaptchaConfig, error) {
-	raw, errPost := postLoginJSON(ctx, baseURL, OAuthCaptchaConfigPath, struct{}{}, "获取风控验证配置", oauthLoginTimeout, ApplyOAuthHeaders)
+	raw, errPost := postLoginJSON(ctx, baseURL, OAuthCaptchaConfigPath, struct{}{}, "获取风控验证配置", oauthLoginTimeout, RegionGlobal, ApplyOAuthHeaders)
 	if errPost != nil {
 		return core.CaptchaConfig{}, core.ToPluginError(errPost)
 	}
@@ -650,7 +650,7 @@ func OAuthRequestURL(ctx context.Context, baseURL string, vendor oauthVendor, na
 		"navigate_uri":             navigateURI,
 		"ali_captcha_verify_param": captcha,
 	}
-	raw, errPost := postLoginJSON(ctx, baseURL, vendor.urlPath(), body, "获取 "+vendor.label()+" 授权地址", oauthLoginTimeout, ApplyOAuthHeaders)
+	raw, errPost := postLoginJSON(ctx, baseURL, vendor.urlPath(), body, "获取 "+vendor.label()+" 授权地址", oauthLoginTimeout, RegionGlobal, ApplyOAuthHeaders)
 	if errPost != nil {
 		return "", core.ToPluginError(errPost)
 	}
@@ -682,7 +682,7 @@ func OAuthExchangeCode(ctx context.Context, baseURL string, vendor oauthVendor, 
 		"state":        strings.TrimSpace(state),
 		"navigate_uri": navigateURI,
 	}
-	raw, errPost := postLoginJSON(ctx, baseURL, vendor.loginPath(), body, vendor.label()+" 登录换取凭证", oauthLoginTimeout, ApplyOAuthHeaders)
+	raw, errPost := postLoginJSON(ctx, baseURL, vendor.loginPath(), body, vendor.label()+" 登录换取凭证", oauthLoginTimeout, RegionGlobal, ApplyOAuthHeaders)
 	if errPost != nil {
 		return nil, core.ToPluginError(errPost)
 	}

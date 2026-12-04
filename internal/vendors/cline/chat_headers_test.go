@@ -25,6 +25,12 @@ func TestApplyChatHeadersAdvertisesCLIIdentity(t *testing.T) {
 	if got := req.Header.Get("X-PLATFORM"); got != "terminal" {
 		t.Errorf("X-PLATFORM = %q, 期望 terminal", got)
 	}
+	if got := req.Header.Get("X-CORE-VERSION"); got != "0.2.2" {
+		t.Errorf("X-CORE-VERSION = %q, 期望 0.2.2", got)
+	}
+	if DefaultClientVersion != "3.0.76" {
+		t.Fatalf("DefaultClientVersion = %q, 期望 3.0.76", DefaultClientVersion)
+	}
 	// 三个版本头必须与 UA 同源，否则一个请求里出现两个客户端版本。
 	for _, header := range []string{"X-CLIENT-VERSION", "X-PLATFORM-VERSION"} {
 		if got := req.Header.Get(header); got != DefaultClientVersion {

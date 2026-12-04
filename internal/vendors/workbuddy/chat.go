@@ -461,7 +461,7 @@ type Endpoints struct {
 	AcceptLanguage string
 	// PlatformLabel 是 UA 中的平台段（CN 为 WorkBuddy，Global 为 workbuddy-ai）。
 	PlatformLabel string
-	// ClientVersion 是官方客户端版本（CN 为 5.11.3，Global 为 5.11.4）。
+	// ClientVersion 是官方客户端版本（CN 为 5.11.3，Global 为 5.11.7）。
 	ClientVersion string
 	// CLIVersion 是官方客户端内置 CLI 版本（CN 为 2.179.0，Global 为 2.161.0）。
 	CLIVersion string
@@ -488,7 +488,7 @@ var (
 		Origin:         "https://www.workbuddy.ai",
 		AcceptLanguage: "en-US",
 		PlatformLabel:  "workbuddy-ai",
-		ClientVersion:  "5.11.4",
+		ClientVersion:  "5.11.7",
 		CLIVersion:     "2.161.0",
 	}
 )
@@ -567,7 +567,7 @@ const (
 // WorkBuddy/5.11.3 WorkBuddy/5.11.3 CLI/2.179.0）。
 //
 // 版本号来源：workbuddy.cn 更新日志 5.11.3（2026-11-15）、
-// workbuddy.ai 更新日志 5.11.4。CLI 段没有新版抓包，保持 2.179.0。
+// workbuddy.ai 普通下载 5.11.7（/v2/update）。CLI 段未核实，保留已有值。
 const (
 	defaultClientVersion = "5.11.3"
 	defaultCLIVersion    = "2.179.0"
@@ -712,7 +712,7 @@ func (c *Client) applyChatHeaders(req *http.Request, cred *Credential, meta Chat
 // applyAttributionHeaders 写入客户端归属头。
 //
 // 官方 5.11.x 对齐：X-Product=SaaS、X-IDE-Type/X-IDE-Name=WorkBuddy、
-// X-IDE-Version=应用版本（CN 5.11.3 / Global 5.11.4）、
+// X-IDE-Version=应用版本（CN 5.11.3 / Global 5.11.7）、
 // X-Agent-Intent=craft、X-Agent-Purpose=conversation、X-Agent-Type=main。
 // 国际版实测 X-Private-Data 恒为 true。
 func applyAttributionHeaders(req *http.Request, c *Client, region Region) {

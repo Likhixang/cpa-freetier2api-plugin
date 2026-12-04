@@ -783,7 +783,7 @@ const (
 	freeTierCredential = "public"
 
 	// clientVersion 是伪装用的 OpenCode 客户端版本，对齐 v2 稳定版。
-	clientVersion = "2.1.4"
+	clientVersion = "2.4.4"
 	// clientChannel 是官方稳定通道名。
 	clientChannel = "latest"
 	// clientName 是官方 CLI 的客户端标识（x-opencode-client 与 UA 共用）。

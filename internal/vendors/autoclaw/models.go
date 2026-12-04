@@ -97,19 +97,19 @@ func FetchModels(ctx context.Context, baseURL string, token string, region Regio
 		return nil, fmt.Errorf("upstream base URL is not configured")
 	}
 	if region.IsGlobal() {
-		return fetchModelConfig(ctx, baseURL, token)
+		return fetchModelConfig(ctx, baseURL, token, region)
 	}
 	return staticCNModels(), nil
 }
 
 // fetchModelConfig 拉取国际版实时模型配置。
-func fetchModelConfig(ctx context.Context, baseURL, token string) ([]Model, error) {
+func fetchModelConfig(ctx context.Context, baseURL, token string, region Region) ([]Model, error) {
 	endpoint := baseURL + ModelsConfigPath
 	req, errReq := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if errReq != nil {
 		return nil, fmt.Errorf("build model config request: %w", errReq)
 	}
-	ApplyModelsHeaders(req, token)
+	ApplyModelsHeaders(req, token, region)
 
 	resp, errDo := hostbridge.Client(ctx, modelsHTTPTimeout).Do(req)
 	if errDo != nil {
@@ -241,7 +241,7 @@ func RefreshToken(ctx context.Context, baseURL string, cred *Credential) (*Refre
 	if errReq != nil {
 		return nil, fmt.Errorf("build refresh request: %w", errReq)
 	}
-	ApplyUserAPIHeaders(req, cred.AccessTokenValue())
+	ApplyUserAPIHeaders(req, cred.AccessTokenValue(), cred.Realm())
 
 	resp, errDo := hostbridge.Client(ctx, 30*time.Second).Do(req)
 	if errDo != nil {
@@ -285,7 +285,7 @@ type WalletBalance struct {
 }
 
 // FetchBalance 查询积分余额（GET {base}/agent-assetmgr/api/v2/wallets?biz_app_id=autoclaw）。
-func FetchBalance(ctx context.Context, baseURL string, token string) (*WalletBalance, error) {
+func FetchBalance(ctx context.Context, baseURL string, token string, region Region) (*WalletBalance, error) {
 	if strings.TrimSpace(baseURL) == "" {
 		return nil, fmt.Errorf("upstream base URL is not configured")
 	}
@@ -294,7 +294,7 @@ func FetchBalance(ctx context.Context, baseURL string, token string) (*WalletBal
 	if errReq != nil {
 		return nil, fmt.Errorf("build wallets request: %w", errReq)
 	}
-	ApplyUserAPIHeaders(req, token)
+	ApplyUserAPIHeaders(req, token, region)
 
 	resp, errDo := hostbridge.Client(ctx, 20*time.Second).Do(req)
 	if errDo != nil {

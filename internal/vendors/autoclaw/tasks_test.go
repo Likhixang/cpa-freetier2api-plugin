@@ -96,7 +96,7 @@ func TestApplyUserAPIHeadersUsesDesktopFingerprint(t *testing.T) {
 	if errNew != nil {
 		t.Fatalf("new request: %v", errNew)
 	}
-	ApplyUserAPIHeaders(req, "tok")
+	ApplyUserAPIHeaders(req, "tok", RegionCN)
 	if got := req.Header.Get("X-Client-Type"); got != "pc" {
 		t.Errorf("X-Client-Type = %q, want pc", got)
 	}

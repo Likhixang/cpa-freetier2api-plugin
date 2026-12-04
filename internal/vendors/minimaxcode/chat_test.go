@@ -5,7 +5,22 @@ import (
 	"testing"
 
 	"encoding/json"
+	"net/url"
 )
+
+// TestDesktopVersionMatchesQueryAndUA 防止只更新 UA 而漏改签名查询参数。
+func TestDesktopVersionMatchesQueryAndUA(t *testing.T) {
+	query, err := url.ParseQuery(buildAgentQuery(&Credential{AuthMode: "oauth"}, 1700000000000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := query.Get("desktop_version"); got != "3.1.22" {
+		t.Fatalf("desktop_version = %q, want 3.1.22", got)
+	}
+	if !strings.Contains(DesktopUA, "MiniMaxAgent/"+query.Get("desktop_version")) {
+		t.Fatalf("DesktopUA = %q, version does not match query", DesktopUA)
+	}
+}
 
 func TestFrameAggregatorSkipsUserEcho(t *testing.T) {
 	agg := &frameAggregator{}

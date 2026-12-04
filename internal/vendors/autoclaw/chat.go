@@ -51,11 +51,24 @@ const (
 const (
 	authAppID     = "100003"
 	authSecret    = "38d2391985e2369a5fb8227d8e6cd5e5"
-	clientVer     = "1.18.5"
 	errorCodeDead = 410000 // 未登录/会话失效
 	// errorCodeAuthExpired 是参考实现列出的另一个登录过期码。
 	errorCodeAuthExpired = 400000
 )
+
+// 官方 win32-x64 更新清单：国内版 autoglm.aminer.cn、国际版
+// autoglm-public-oss.z.ai 的 /zwork/updates/production/official/win32-x64/latest.yml。
+const (
+	clientVerCN     = "2.7.0"
+	clientVerGlobal = "2.6.1"
+)
+
+func clientVersionFor(region Region) string {
+	if region.IsGlobal() {
+		return clientVerGlobal
+	}
+	return clientVerCN
+}
 
 // chatHTTPTimeout 是非流式对话的上限。
 const chatHTTPTimeout = 10 * time.Minute
@@ -97,7 +110,8 @@ func bearer(token string) string {
 // 客户端指纹与官方桌面端一致：参考实现（Agent2API signed_auth_headers）
 // 对 refresh / balance / 签到 / 模型配置共用这一组头，且明确提示裁剪它们
 // 会让上游把请求判成非官方客户端。签名（appid/ts/MD5）保持不变。
-func ApplyUserAPIHeaders(req *http.Request, token string) {
+func ApplyUserAPIHeaders(req *http.Request, token string, region Region) {
+	clientVer := clientVersionFor(region)
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "*/*")
@@ -135,7 +149,8 @@ func desktopPlatform() string {
 // User-Agent 尤其不能留空：浏览器里生成的阿里云验证码令牌由服务端原样转发，
 // 而 Go 默认 UA 会被阿里云 WAF 判成机器人并回 405 HTML（现象是「Google 能过、
 // Zai 一直失败」——WAF 规则按路径命中，不是端点形状问题）。
-func ApplyOAuthHeaders(req *http.Request, token string) {
+func ApplyOAuthHeaders(req *http.Request, token string, region Region) {
+	clientVer := clientVersionFor(region)
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "*/*")
@@ -162,7 +177,8 @@ func ApplyOAuthHeaders(req *http.Request, token string) {
 //
 // 与 userapi 头的差异：走桌面端形态（X-Tm: mac / X-Client-Type: pc），
 // 模型经 X-Request-Model 与 X-Authorization 双通道声明。
-func ApplyChatHeaders(req *http.Request, token, model string) {
+func ApplyChatHeaders(req *http.Request, token, model string, region Region) {
+	clientVer := clientVersionFor(region)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("User-Agent", "AutoClaw/"+clientVer)
@@ -184,8 +200,8 @@ func ApplyChatHeaders(req *http.Request, token, model string) {
 }
 
 // ApplyModelsHeaders 写入模型配置请求的头（userapi 信封接口）。
-func ApplyModelsHeaders(req *http.Request, token string) {
-	ApplyUserAPIHeaders(req, token)
+func ApplyModelsHeaders(req *http.Request, token string, region Region) {
+	ApplyUserAPIHeaders(req, token, region)
 	req.Header.Set("Accept", "application/json")
 }
 
@@ -194,6 +210,8 @@ func DeadCode(code int64) bool { return code == errorCodeDead || code == errorCo
 
 // ChatRequest 是一次对话转发的输入。
 type ChatRequest struct {
+	// Region 来自供应商实例，不从可覆盖的 baseURL 推断。
+	Region Region
 	// Token 是出站凭证（access token）。
 	Token string
 	// Body 是宿主翻译好的 chat-completions 请求体。
@@ -233,7 +251,7 @@ func ChatStream(ctx context.Context, baseURL string, req ChatRequest) (*http.Res
 	if errReq != nil {
 		return nil, fmt.Errorf("build chat stream request: %w", errReq)
 	}
-	ApplyChatHeaders(httpReq, req.Token, req.Model)
+	ApplyChatHeaders(httpReq, req.Token, req.Model, req.Region)
 
 	resp, errDo := hostbridge.StreamClient(ctx, 0).Do(httpReq)
 	if errDo != nil {
@@ -256,7 +274,7 @@ func doChat(ctx context.Context, baseURL string, req ChatRequest) (*http.Respons
 	if errReq != nil {
 		return nil, fmt.Errorf("build chat request: %w", errReq)
 	}
-	ApplyChatHeaders(httpReq, req.Token, req.Model)
+	ApplyChatHeaders(httpReq, req.Token, req.Model, req.Region)
 
 	resp, errDo := hostbridge.Client(ctx, chatHTTPTimeout).Do(httpReq)
 	if errDo != nil {

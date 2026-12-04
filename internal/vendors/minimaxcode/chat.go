@@ -646,7 +646,7 @@ func buildAgentQuery(cred *Credential, unixMS int64) string {
 			{"unix", strconv.FormatInt(unixMS, 10)},
 			{"timezone_offset", "28800"},
 			{"is_desktop", "1"},
-			{"desktop_version", "3.0.73"},
+			{"desktop_version", DesktopVersion},
 			{"sys_language", "en"},
 			{"lang", "en"},
 			{"uuid", cred.UUID},
@@ -1177,9 +1177,10 @@ const (
 	SignatureSalt   = "I*7Cf%WZ#S&%1RlZJ&C2"
 	SignatureSuffix = "ooui"
 
-	// 客户端 UA 指纹
-	DesktopUA = "MiniMaxAgent Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) MiniMaxAgent/3.0.73 Chrome/148.0.7778.280 Safari/537.36"
-	WebUA     = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+	// 客户端版本来自 https://code.minimax.io/docs/changelog；UA 与查询参数保持同源。
+	DesktopVersion = "3.1.22"
+	DesktopUA      = "MiniMaxAgent Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) MiniMaxAgent/" + DesktopVersion + " Chrome/148.0.7778.280 Safari/537.36"
+	WebUA          = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
 	// 端点路径
 	EpDeviceCode    = "/oauth2/device/code"

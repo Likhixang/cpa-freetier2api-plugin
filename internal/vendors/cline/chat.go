@@ -156,12 +156,12 @@ const (
 	// DefaultClientVersion 是伪装用的 Cline **CLI** 版本。
 	//
 	// 只跟 CLI 发布线走，不跟 VS Code 扩展：github.com/cline/cline 的
-	// releases 页混着两条线，4.x 是扩展的版本号，CLI 仍是 3.0.74。本插件
+	// releases 页混着两条线，4.x 是扩展的版本号，CLI 仍是 3.0.76。本插件
 	// 在 X-CLIENT-TYPE / X-PLATFORM 里声明的是 cline-cli / terminal，拿扩展
 	// 版本填进去自相矛盾，反而更像伪造流量。
-	DefaultClientVersion = "3.0.74"
+	DefaultClientVersion = "3.0.76"
 	// DefaultCoreVersion 是伪装用的 Cline 内核版本。
-	DefaultCoreVersion = "0.0.66"
+	DefaultCoreVersion = "0.2.2"
 )
 
 // BaseURL 返回上游基地址（末尾无斜杠）。

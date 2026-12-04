@@ -221,9 +221,10 @@ func (v *adapter) Execute(ctx context.Context, cred *core.Credential, req *core.
 		return nil, errNative
 	}
 	payload, errChat := Chat(ctx, v.resolveBaseURL(), ChatRequest{
-		Token: native.AccessTokenValue(),
-		Body:  req.Payload,
-		Model: req.Model,
+		Region: v.region,
+		Token:  native.AccessTokenValue(),
+		Body:   req.Payload,
+		Model:  req.Model,
 	})
 	if errChat != nil {
 		return nil, core.ToPluginError(errChat)
@@ -244,9 +245,10 @@ func (v *adapter) ExecuteStream(ctx context.Context, cred *core.Credential, req 
 		return errNative
 	}
 	resp, errStream := ChatStream(ctx, v.resolveBaseURL(), ChatRequest{
-		Token: native.AccessTokenValue(),
-		Body:  req.Payload,
-		Model: req.Model,
+		Region: v.region,
+		Token:  native.AccessTokenValue(),
+		Body:   req.Payload,
+		Model:  req.Model,
 	})
 	if errStream != nil {
 		return core.ToPluginError(errStream)
@@ -263,7 +265,7 @@ func (v *adapter) Quota(ctx context.Context, cred *core.Credential) (*pluginapi.
 	if errNative != nil {
 		return nil, errNative
 	}
-	balance, errBalance := FetchBalance(ctx, v.resolveBaseURL(), native.AccessTokenValue())
+	balance, errBalance := FetchBalance(ctx, v.resolveBaseURL(), native.AccessTokenValue(), v.region)
 	if errBalance != nil {
 		return nil, core.ToPluginError(errBalance)
 	}

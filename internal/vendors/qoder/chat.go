@@ -1165,7 +1165,9 @@ func DeriveMachineToken(seed string) string {
 	return base64.RawURLEncoding.EncodeToString(raw)[:88]
 }
 
-const Version = "1.0.10"
+// Version 跟随 clienttype 5 对应的官方 Qoder CLI 发布版本。
+// 与活动接口的 DesktopVersion 分开维护，不能混用 IDE 安装包版本。
+const Version = "1.1.105"
 
 const ServerPubKeyPEM = `-----BEGIN PUBLIC KEY-----
 MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDA8iMH5c02LilrsERw9t6Pv5Nc

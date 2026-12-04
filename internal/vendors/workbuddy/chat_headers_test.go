@@ -147,7 +147,7 @@ func TestChatHeadersMatchGenuineClientCN(t *testing.T) {
 }
 
 // TestChatHeadersMatchGenuineClientGlobal 验证国际版对话请求头：
-// UA (5.11.4 workbuddy-ai CLI/2.161.0)、X-Private-Data=true、X-Domain=www.workbuddy.ai、完整会话头族。
+// UA (5.11.7 workbuddy-ai CLI/2.161.0)、X-Private-Data=true、X-Domain=www.workbuddy.ai、完整会话头族。
 func TestChatHeadersMatchGenuineClientGlobal(t *testing.T) {
 	rt := newRuntime(core.Env{})
 	rt.configure(core.Settings{MachineSalt: "salt-1"}, map[string]string{})
@@ -161,16 +161,16 @@ func TestChatHeadersMatchGenuineClientGlobal(t *testing.T) {
 	meta := ChatMetaFromBody([]byte(`{"model":"glm-5.3-flash","messages":[{"role":"user","content":"hi"}]}`))
 	c.applyChatHeaders(req, cred, meta, "")
 
-	// 国际版 5.11.4 身份核对。
+	// 国际版 5.11.7 身份核对。
 	ua := req.Header.Get("User-Agent")
-	if ua != "WorkBuddy/5.11.4 workbuddy-ai/5.11.4 CLI/2.161.0" {
-		t.Fatalf("Global User-Agent = %q, want WorkBuddy/5.11.4 workbuddy-ai/5.11.4 CLI/2.161.0", ua)
+	if ua != "WorkBuddy/5.11.7 workbuddy-ai/5.11.7 CLI/2.161.0" {
+		t.Fatalf("Global User-Agent = %q, want WorkBuddy/5.11.7 workbuddy-ai/5.11.7 CLI/2.161.0", ua)
 	}
 	for key, want := range map[string]string{
 		"X-Product":           "SaaS",
 		"X-IDE-Type":          "WorkBuddy",
 		"X-IDE-Name":          "WorkBuddy",
-		"X-IDE-Version":       "5.11.4",
+		"X-IDE-Version":       "5.11.7",
 		"X-Agent-Intent":      "craft",
 		"X-Agent-Purpose":     "conversation",
 		"X-Agent-Type":        "main",
