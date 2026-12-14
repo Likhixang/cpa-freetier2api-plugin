@@ -113,8 +113,7 @@ func TestLiveGlobalDailyBonus(t *testing.T) {
 	}
 	t.Logf("daily bonus: already=%v streak=%d", result.Already, result.Streak)
 
-	// 幂等复核：点亮后再跑一次应命中 Already（热力图回读滞后时除外，
-	// 那种情况日志里会看到第二次仍上报一次，与排程多次兜底的语义一致）。
+	// 再次查询只读取上游状态，不发活动事件。
 	again, errAgain := client.GlobalDailyBonus(ctx, cred)
 	if errAgain != nil {
 		t.Fatalf("daily bonus again: %v", errAgain)

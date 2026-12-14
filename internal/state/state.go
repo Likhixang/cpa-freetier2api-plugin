@@ -122,6 +122,8 @@ type State struct {
 	// TaskSchedules 是按任务族保存的整点小时列表（0-23）。
 	// 新代码只读写这个字段；下面五个字段仅用于读取旧状态并迁移。
 	TaskSchedules map[string][]int `json:"task_schedules,omitempty"`
+	// TaskAccountIDs: nil uses all enabled accounts; an empty list schedules none.
+	TaskAccountIDs []string `json:"task_account_ids"`
 
 	// Deprecated: 旧版固定字段，仅用于迁移读取。
 	CheckinHours   []int `json:"checkin_hours,omitempty"`
@@ -303,6 +305,9 @@ func (s *Store) Snapshot() State {
 // clone 手工深拷贝 map/slice 与指针字段。
 func clone(state *State) State {
 	out := *state
+	if state.TaskAccountIDs != nil {
+		out.TaskAccountIDs = append([]string{}, state.TaskAccountIDs...)
+	}
 	out.Models = append([]core.CachedModel(nil), state.Models...)
 	out.TaskSchedules = make(map[string][]int, len(state.TaskSchedules))
 	for kind, hours := range state.TaskSchedules {

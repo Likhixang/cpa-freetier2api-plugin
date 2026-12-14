@@ -8,7 +8,7 @@ import (
 )
 
 func TestCLIClientVersionHeadersAndPayload(t *testing.T) {
-	const wantVersion = "1.1.105"
+	const wantVersion = "1.1.112"
 	if Version != wantVersion {
 		t.Fatalf("CLI version = %q, want %q", Version, wantVersion)
 	}

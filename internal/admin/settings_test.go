@@ -160,3 +160,24 @@ func TestSettingsRequestMarksRestartPending(t *testing.T) {
 		t.Fatal("生效值未变时不应回 model_registry_dirty=true")
 	}
 }
+
+func TestScheduledTaskAccountSelection(t *testing.T) {
+	deps := newStubDeps(t)
+	service := newServiceWithDeps(t, deps)
+	for _, tc := range []struct{ input, want string }{
+		{`{"task_account_ids":[" auth-a ", "auth-a", ""]}`, `["auth-a"]`},
+		{`{"auto_checkin":false}`, `["auth-a"]`},
+		{`{"task_all_accounts":false,"task_account_ids":[]}`, `[]`},
+		{`{"auto_checkin":true}`, `[]`},
+		{`{"task_all_accounts":true}`, `null`},
+	} {
+		response := service.handleSettingsRequest(pluginapi.ManagementRequest{Method: http.MethodPost, Body: []byte(tc.input)})
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", tc.input, response.StatusCode, response.Body)
+		}
+		ids, err := json.Marshal(service.settingsView()["task_account_ids"])
+		if err != nil || string(ids) != tc.want {
+			t.Fatalf("%s: task_account_ids = %s, %v; want %s", tc.input, ids, err, tc.want)
+		}
+	}
+}

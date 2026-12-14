@@ -2,9 +2,15 @@ package tasks
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
+	"time"
 
+	"freetier2api-plugin/internal/auth"
 	"freetier2api-plugin/internal/core"
+	"freetier2api-plugin/internal/hostbridge"
 )
 
 // TestBuildQueueItemsCollapsesAggregatedTasks 验证聚合任务（RunCode）每个账号只入队一次，
@@ -106,5 +112,52 @@ func TestRunScheduledForAccountSkipsUndeclaredKind(t *testing.T) {
 	}
 	if len(vendor.calls) != 1 || vendor.calls[0] != "travel" {
 		t.Fatalf("调用记录 = %v, want [travel]", vendor.calls)
+	}
+}
+
+func TestScheduledAccountAllowlist(t *testing.T) {
+	vendor := &fakeScheduledVendor{fakeCheckinVendor: fakeCheckinVendor{id: "testvendor"}}
+	deps := newFakeDeps(time.Now())
+	deps.registry = core.NewRegistry()
+	deps.registry.Register(vendor)
+	deps.pool = auth.NewPool(deps.registry, func(_ context.Context, _ string, _ []byte, id string, _ map[string]string) (*core.Credential, core.Vendor, error) {
+		return &core.Credential{FileID: id, VendorID: vendor.ID()}, vendor, nil
+	})
+	hostbridge.Configure(func(_ string, method string, _ any) (json.RawMessage, error) {
+		switch method {
+		case "host.auth.list":
+			return json.RawMessage(`[
+				{"id":"chosen","name":"a.json","auth_index":"a","provider":"freetier"},
+				{"id":"other","name":"chosen","auth_index":"b","provider":"freetier"},
+				{"id":"disabled","name":"c.json","auth_index":"c","provider":"freetier","disabled":true}
+			]`), nil
+		case "host.auth.get":
+			return json.Marshal(map[string]any{"json": []byte(`{}`)})
+		default:
+			return nil, fmt.Errorf("unexpected host method %s", method)
+		}
+	})
+	t.Cleanup(func() { hostbridge.Configure(nil) })
+	service := New(deps)
+	for _, tc := range []struct {
+		kind string
+		ids  []string
+		want []string
+	}{
+		{core.TaskKindCheckin, []string{"chosen", "disabled"}, []string{"chosen"}},
+		{"travel", []string{}, nil},
+		{"travel", []string{"unknown"}, nil},
+		{core.TaskKindKeepalive, []string{}, []string{"chosen", "other"}},
+	} {
+		deps.state.TaskAccountIDs = tc.ids
+		var got []string
+		service.forEachScheduledAccount(context.Background(), tc.kind, func(_ context.Context, acct *accountContext) error {
+			got = append(got, acct.entry.ID)
+			return nil
+		})
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s scope %v: accounts %v, want %v", tc.kind, tc.ids, got, tc.want)
+		}
 	}
 }

@@ -14,8 +14,8 @@ func TestDesktopVersionMatchesQueryAndUA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := query.Get("desktop_version"); got != "3.1.22" {
-		t.Fatalf("desktop_version = %q, want 3.1.22", got)
+	if got := query.Get("desktop_version"); got != "3.1.26" {
+		t.Fatalf("desktop_version = %q, want 3.1.26", got)
 	}
 	if !strings.Contains(DesktopUA, "MiniMaxAgent/"+query.Get("desktop_version")) {
 		t.Fatalf("DesktopUA = %q, version does not match query", DesktopUA)

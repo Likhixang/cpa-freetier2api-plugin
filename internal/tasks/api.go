@@ -16,9 +16,10 @@ import (
 // 解析放在管理接口层（tasks 不得依赖 admin）：本包只接收已解析的参数，
 // 不再自己解 JSON——那会让畸形请求静默退化成默认队列。
 type QueueRequest struct {
-	Concurrency int  `json:"concurrency"`
-	Growth      bool `json:"growth"`
-	School      bool `json:"school"`
+	Concurrency int      `json:"concurrency"`
+	Growth      bool     `json:"growth"`
+	School      bool     `json:"school"`
+	AccountIDs  []string `json:"account_ids"`
 }
 
 // DefaultQueueRequest 是请求体缺省时的队列参数（旧控制台的默认行为）。
@@ -69,12 +70,12 @@ func (s *Service) StartQueue(request QueueRequest, callbackID string) (map[strin
 	s.queue.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	scans := s.scanAllAccounts(ctx, callbackID)
+	scans := s.scanSelectedAccounts(ctx, callbackID, request.AccountIDs)
 	cancel()
 
 	items := s.buildQueueItems(scans, selected)
 	if len(items) == 0 {
-		return map[string]any{"ok": true, "started": false, "message": "全部账号没有待办任务"}, http.StatusOK
+		return map[string]any{"ok": true, "started": false, "message": "目标账号没有待办任务"}, http.StatusOK
 	}
 
 	s.queue.mu.Lock()

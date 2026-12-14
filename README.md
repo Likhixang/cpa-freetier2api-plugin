@@ -141,6 +141,8 @@ curl http://localhost:8317/v1/messages \
 | `host_log_file` | string | 空 | 宿主日志文件路径（留空自动探测 `<auth-dir>/logs/main.log` 或 `<logs>/main.log`） |
 | `host_log_level` | string | `info` | 镜像至宿主日志的过滤级别：`debug` / `info` / `error` |
 
+控制台「设置 → 自动签到与任务账号」可指定参加排程的账号；关闭「使用全部启用账号」后不勾选任何账号即不执行。手动批量签到和做任务需要先在账号列表勾选启用的账号。此设置不影响反代或 Token 保活。WorkBuddy 国际版仅查询官方活跃状态，未完成时请使用官方客户端。
+
 ## 项目架构
 
 ```text

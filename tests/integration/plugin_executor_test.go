@@ -225,8 +225,7 @@ func TestExecutorRejectsUnsupportedFormat(t *testing.T) {
 	_ = http.StatusOK
 }
 
-// TestQuotaResetDomesticAndGlobal 验证国内版走 daily-checkin 签到、
-// 国际版走每日活跃奖励（活跃信标），两条路径都能成功重置。
+// TestQuotaResetDomesticAndGlobal 验证国内版签到与国际版只读活跃检查。
 func TestQuotaResetDomesticAndGlobal(t *testing.T) {
 	host := installFakeHost(t)
 	setupTestPlugin(t)
@@ -242,7 +241,7 @@ func TestQuotaResetDomesticAndGlobal(t *testing.T) {
 				Body:   `{"code":0,"data":{"credit":10,"energy":5,"streak":3}}`,
 			}
 		}
-		// 国际版每日活跃奖励：热力图未点亮 → 上报信标 → 回读仍为 0 也算成功。
+		// 国际版热力图未点亮：不模拟活动，也不报告领取成功。
 		if strings.Contains(url, "/activity/growth/heatmap") {
 			return fakeUpstreamResponse{
 				Status: http.StatusOK,
@@ -250,25 +249,20 @@ func TestQuotaResetDomesticAndGlobal(t *testing.T) {
 			}
 		}
 		if strings.Contains(url, "/v2/report") {
-			return fakeUpstreamResponse{
-				Status: http.StatusOK,
-				Body:   `{"code":0,"data":{}}`,
-			}
+			t.Error("global quota reset must not submit synthetic activity")
+			return fakeUpstreamResponse{Status: http.StatusBadRequest, Body: `{"code":10001}`}
 		}
 		return fakeUpstreamResponse{Status: http.StatusNotFound, Body: `{"code":404}`}
 	})
 
-	// 国际版账号重置执行每日活跃奖励（活跃信标已上报）
+	// 国际版账号只查询活动，未完成时提示使用官方客户端。
 	resGlobal := callMethod(t, pluginabi.MethodQuotaReset, pluginapi.QuotaResetRequest{AuthID: "2"})
 	var respGlobal pluginapi.QuotaResetResponse
 	if errUnmarshal := json.Unmarshal(resGlobal, &respGlobal); errUnmarshal != nil {
 		t.Fatalf("decode global quota reset: %v", errUnmarshal)
 	}
-	if !respGlobal.Success {
-		t.Fatalf("global account quota reset should run the daily bonus, message: %s", respGlobal.Message)
-	}
-	if !strings.Contains(respGlobal.Message, "活跃信标") {
-		t.Fatalf("global quota reset message should mention the beacon, got: %s", respGlobal.Message)
+	if respGlobal.Success || !strings.Contains(respGlobal.Message, "官方客户端") {
+		t.Fatalf("global quota reset should show incomplete official activity: %+v", respGlobal)
 	}
 
 	// 国内版账号重置应成功执行签到

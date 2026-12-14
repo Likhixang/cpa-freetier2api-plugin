@@ -1231,16 +1231,14 @@ const (
 
 // TaskSpecsFor 返回本区域注册的任务族与默认排程。
 //
-// 国际版只有一个任务族：每日活跃奖励。它的机制与 CN 签到不同（活跃信标
-// 点亮热力图，见 tasks.go），因此不并入 checkin 族的 9/21 点，
-// 而是按参考实现取 4 个排程点兜底。
+// 国际版任务族只检查今日活跃状态；与国内签到使用不同的接口。
 func TaskSpecsFor(region Region) []core.TaskSpec {
 	if region.IsGlobal() {
 		return []core.TaskSpec{
 			{
 				Kind:         TaskKindDailyBonus,
 				Label:        "每日活跃奖励",
-				Description:  "国际版每日签到：活跃信标点亮成长热力图，Bonus Pack 次日凌晨发放",
+				Description:  "仅检查国际版今日活跃状态；未完成时请使用官方客户端",
 				DefaultHours: globalDailyBonusHours,
 				Manual:       true,
 				Route:        "/dailybonus",
@@ -1780,10 +1778,11 @@ func (v *adapter) RunScheduled(ctx context.Context, cred *core.Credential, kind 
 		if errBonus != nil {
 			return "", errBonus
 		}
-		if result.Already {
-			return fmt.Sprintf("今日已点亮（已连续点亮 %d 天）", result.Streak), nil
+		if result.NotRecorded {
+			logger.Info("%s: %s", kind, result.Message)
+			return "", nil
 		}
-		return fmt.Sprintf("活跃信标已上报（已连续点亮 %d 天）", result.Streak), nil
+		return result.Message, nil
 	}
 	native, err := v.Native(cred)
 	if err != nil {
@@ -2067,25 +2066,9 @@ func tailOf(text string, n int) string {
 
 // 本文件实现国际版（global）账号的「每日活跃奖励」，即国际版的签到。
 //
-// 背景（结论来自 codebuddy-intl-cpa 项目的实测，2026-09-28 → 09-29，
-// 7 个账号交叉验证）：国际版没有国内版「加油站」式的每日签到——
-// 签到活动状态接口对国际版永远 active:false，daily-checkin 端点也不会入账。
-// 国际版的每日收入路径是**活跃信标**：官方客户端每次对话都会向
-// POST /v2/report 发一条 chat_request_send 事件。当天成长热力图
-// （GET /activity/growth/heatmap）score > 0 即视为「点亮」，次日凌晨
-// （中国时区）自动发放 30 积分的 Bonus Pack（平台奖励积分，30 天有效）；
-// 连续点亮还能解锁连登档位（14d +50、28d +150）。
-//
-// 设计要点（与参考实现保持一致）：
-//   - 幂等：以热力图最后一格作为 API 自己的「今天」，点亮则不再上报，
-//     因此不依赖本地时区做自然日判定；
-//   - 信标不重试：事件按天幂等，但盲目重发会把当天计数翻倍（score 2 → 4）；
-//     单次失败交给下一个排程点兜底；
-//   - 每天多个排程点：已点亮的点只花一次热力图读，几乎零成本。
+// 热力图只反映官方活动。未点亮不代表请求失败，且不进行人工上报。
 
-// globalDailyBonusHours 是国际版每日活跃奖励的默认排程点（本地时间）。
-// 4 个点足够兜住「宿主刚启动网络未就绪」这类瞬时失败；运行幂等，
-// 多跑只多一次热力图读。
+// globalDailyBonusHours 是国际版活跃状态检查的默认排程点（本地时间）。
 var globalDailyBonusHours = []int{8, 12, 16, 20}
 
 // growthHeatmapCell 是成长热力图上的一格。
@@ -2142,55 +2125,7 @@ func parseGrowthHeatmap(data json.RawMessage) (growthHeatmapCell, []string, erro
 	return growthHeatmapCell{Date: last, Score: byDate[last].Score}, lit, nil
 }
 
-// DailyBonusBeaconEvent 构造一条每日活跃信标（chat_request_send）。
-//
-// 字段形态镜像官方客户端的对话上报：conversationId/requestId 用一次性
-// 随机值，让每天看起来都是新会话而非重放；userId 必须带，缺失时上游
-// 返回 200 但静默丢弃事件。单测锁字段名——写错一个就是静默不计分。
-func DailyBonusBeaconEvent(credential *Credential) map[string]any {
-	now := nowMs()
-	conversationID := "wb-daily-" + randomHexForExport(8)
-	return map[string]any{
-		"eventCode":            "chat_request_send",
-		"timestamp":            now,
-		"mode":                 "craft",
-		"conversationId":       conversationID,
-		"requestId":            conversationID,
-		"inputLength":          12,
-		"requestModelId":       "deepseek-v4-flash",
-		"requestModelName":     "DeepSeek V4 Flash",
-		"mentionContexts":      []any{},
-		"knowledgeId":          knowledgeIDEmpty,
-		"knowledgeName":        knowledgeNameEmpty,
-		"presentAt":            now,
-		"rootRequestId":        conversationID,
-		"parentConversationId": conversationID,
-		"agentName":            "default",
-		"agentType":            "conversation",
-		"userId":               credential.UIDValue(),
-	}
-}
-
-// SendDailyBonusBeacon 上报一条每日活跃信标（计费域 /v2/report）。
-//
-// 刻意走单次上报出口（postReport 无重试）：理由见文件头设计要点。
-func (c *Client) SendDailyBonusBeacon(ctx context.Context, cred *Credential) error {
-	if cred == nil {
-		return fmt.Errorf("credential is required")
-	}
-	return c.ReportBillingEvents(ctx, cred, []map[string]any{DailyBonusBeaconEvent(cred)})
-}
-
-// GlobalDailyBonus 执行一次国际版每日活跃奖励（幂等）。
-//
-// 返回的 CheckinResult 语义：
-//   - Already=true：今天已点亮（本轮或早前轮次点亮的都算），无需再上报；
-//   - Already=false：本轮新上报了信标。积分在次日凌晨发放，因此 Credit/Energy
-//     此刻拿不到，恒为 0；Streak 是上游连登接口给出的天数（拿不到则为 0，
-//     表示「上游没提供」，上层会保留上一次的值）。
-//
-// 仅接受 global 域凭证：CN 的成长域在 copilot.tencent.com，收入路径是
-// DailyCheckin，两者互不通用。
+// GlobalDailyBonus 只读取官方成长热力图，不代替用户制造活动。
 func (c *Client) GlobalDailyBonus(ctx context.Context, cred *Credential) (*CheckinResult, error) {
 	if cred == nil {
 		return nil, fmt.Errorf("credential is required")
@@ -2209,20 +2144,15 @@ func (c *Client) GlobalDailyBonus(ctx context.Context, cred *Credential) (*Check
 	}
 	// 必须按日期匹配「今天」，不能把最后一格当成今天：热力图顺序、
 	// 是否含今天都不是协议保证的。
-	if heatmapLitOn(lit, todayKey) {
-		return &CheckinResult{Already: true, Streak: c.streakDays(ctx, cred)}, nil
+	if !heatmapLitOn(lit, todayKey) {
+		return &CheckinResult{NotRecorded: true, Message: "国际版今日活跃未完成，请在 WorkBuddy 官方客户端完成"}, nil
 	}
-	if errSend := c.SendDailyBonusBeacon(ctx, cred); errSend != nil {
-		return nil, fmt.Errorf("report: %w", errSend)
-	}
-	// 热力图聚合滞后数秒，立即回读可能仍未点亮；当天状态以本条上报为准，
-	// 下个排程点会看到点亮，这里不因「尚未聚合」把签到判成失败。
 	streak := c.streakDays(ctx, cred)
-	message := "活跃信标已上报，奖励积分次日凌晨发放"
+	message := "国际版今日活跃已确认"
 	if streak > 0 {
-		message = fmt.Sprintf("活跃信标已上报（已连续点亮 %d 天），奖励积分次日凌晨发放", streak)
+		message = fmt.Sprintf("国际版今日活跃已确认（已连续点亮 %d 天）", streak)
 	}
-	return &CheckinResult{Streak: streak, Message: message}, nil
+	return &CheckinResult{Already: true, Streak: streak, Message: message}, nil
 }
 
 // streakDays 读上游的连续登录天数；查不到时返回 0（表示「上游没提供」）。

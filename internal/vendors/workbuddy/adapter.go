@@ -263,8 +263,7 @@ func (v *adapter) Quota(ctx context.Context, cred *core.Credential) (*pluginapi.
 
 // Checkin 执行一次签到。
 //
-// CN 调 daily-checkin 端点；global 没有该端点活动，走每日活跃奖励
-// （活跃信标点亮成长热力图，Bonus Pack 次日凌晨发放），同样幂等。
+// CN 调 daily-checkin 端点；global 只从成长热力图确认今日活跃。
 func (v *adapter) Checkin(ctx context.Context, cred *core.Credential) (*core.CheckinResult, error) {
 	if !v.SupportsCheckin() {
 		return nil, nil
@@ -284,23 +283,9 @@ func (v *adapter) Checkin(ctx context.Context, cred *core.Credential) (*core.Che
 		if errBonus != nil {
 			return nil, errBonus
 		}
-		if result.NotRecorded {
-			return &core.CheckinResult{
-				NotRecorded: true,
-				Message:     core.FirstNonEmpty(result.Message, "国际版每日奖励尚未完成"),
-			}, nil
-		}
-		if result.Already {
-			return &core.CheckinResult{
-				Already: true,
-				Streak:  result.Streak,
-				Message: fmt.Sprintf("今日活跃已点亮（已连续点亮 %d 天）", result.Streak),
-			}, nil
-		}
 		return &core.CheckinResult{
-			Streak: result.Streak,
-			Message: core.FirstNonEmpty(result.Message,
-				fmt.Sprintf("活跃信标已上报，今日已点亮（已连续点亮 %d 天），奖励积分次日凌晨发放", result.Streak)),
+			NotRecorded: result.NotRecorded, Already: result.Already,
+			Streak: result.Streak, Message: result.Message,
 		}, nil
 	}
 	result, errCheckin := client.DailyCheckin(native)
@@ -437,9 +422,6 @@ func (v *adapter) client(ctx context.Context) *Client {
 // CN 走 daily-checkin 端点；global 走每日活跃奖励（见 tasks.go），
 // 两个域都有每日收入路径，因此恒为 true。
 func (v *adapter) SupportsCheckin() bool { return true }
-
-// CheckinUsesDailyBeacon 报告签到是否走每日活跃信标（国际版）。
-func (v *adapter) CheckinUsesDailyBeacon() bool { return v.region.IsGlobal() }
 
 // SupportsCheckinFor 实现 core.CheckinCapability：按账号判定签到是否可用。
 func (v *adapter) SupportsCheckinFor(cred *core.Credential) bool {

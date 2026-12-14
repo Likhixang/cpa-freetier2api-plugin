@@ -1178,7 +1178,7 @@ const (
 	SignatureSuffix = "ooui"
 
 	// 客户端版本来自 https://code.minimax.io/docs/changelog；UA 与查询参数保持同源。
-	DesktopVersion = "3.1.22"
+	DesktopVersion = "3.1.26"
 	DesktopUA      = "MiniMaxAgent Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) MiniMaxAgent/" + DesktopVersion + " Chrome/148.0.7778.280 Safari/537.36"
 	WebUA          = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 

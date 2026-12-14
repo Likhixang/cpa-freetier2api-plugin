@@ -470,8 +470,8 @@ details.fold > div { padding: 0 0 8px; }
             <button class="act primary" id="btnAddAccount">添加账号 <span class="caret" aria-hidden="true"></span></button>
             <div class="dropdown-menu" id="addVendorMenu" hidden></div>
           </div>
-          <button class="act primary" id="btnAutoAll">一键做任务</button>
-          <button class="act" id="btnCheckin">一键签到</button>
+          <button class="act primary" id="btnAutoAll">为所选账号做任务</button>
+          <button class="act" id="btnCheckin">为所选账号签到</button>
           <button class="act" id="btnLoadQuotas">查询额度</button>
           <button class="act" id="btnRefresh">Token续期</button>
         </div>
@@ -584,7 +584,7 @@ details.fold > div { padding: 0 0 8px; }
       <div class="toolbar">
         <div class="toolbar-group">
           <button class="act primary" id="btnScan">扫描全部账号</button>
-          <button class="act" id="btnRunQueue">执行待办队列</button>
+          <button class="act" id="btnRunQueue">执行所选账号的待办</button>
         </div>
         <label class="muted">并发 <input type="number" id="queueConc" value="1" min="1" max="4" class="field-num"></label>
       </div>
@@ -646,6 +646,15 @@ details.fold > div { padding: 0 0 8px; }
           </div>
         </div>
       </div>
+      <details class="fold" id="taskAccountFold">
+        <summary>自动签到与任务账号</summary>
+        <p class="hint">选择哪些账号参加排程，包括签到后的任务。不影响反代和 Token 保活。</p>
+        <label><input type="checkbox" id="setTaskAllAccounts" checked> 使用全部启用账号（包括以后新增的账号）</label>
+        <fieldset id="taskAccountChoices" disabled>
+          <legend>仅选择以下账号（不勾选则不执行）</legend>
+          <div id="taskAccountList"></div>
+        </fieldset>
+      </details>
       <details class="fold" id="scheduleFold">
         <summary>任务排程</summary>
         <div id="taskSchedule"></div>
@@ -1568,6 +1577,7 @@ details.fold > div { padding: 0 0 8px; }
       var tagSel = document.getElementById("setModelNameTag");
       if (tagSel) tagSel.value = settings.model_name_tag || "off";
       renderTaskSchedules(settings);
+      renderTaskAccountChoices(status.accounts || [], settings.task_account_ids);
       var scheduler = status.scheduler || {};
       var labels = {};
       (settings.task_specs || []).forEach(function (spec) { labels[spec.kind] = spec.label || spec.kind; });
@@ -1585,6 +1595,34 @@ details.fold > div { padding: 0 0 8px; }
       }
     }).catch(function (err) { banner("err", err.message); throw err; });
   }
+
+  function renderTaskAccountChoices(accounts, ids) {
+    var all = document.getElementById("setTaskAllAccounts");
+    var list = document.getElementById("taskAccountList");
+    var choices = document.getElementById("taskAccountChoices");
+    var selected = new Set(ids || []);
+    all.checked = !Array.isArray(ids);
+    choices.disabled = all.checked;
+    list.textContent = "";
+    accounts.forEach(function (account) {
+      if (!account.auth_id) return;
+      var row = el("div", "");
+      var label = el("label", "");
+      var input = el("input", "");
+      input.type = "checkbox";
+      input.value = account.auth_id;
+      input.checked = selected.has(account.auth_id);
+      label.appendChild(input);
+      label.appendChild(document.createTextNode(" " + (account.label || account.auth_id) +
+        (account.vendor_name ? " · " + account.vendor_name : "") + (account.disabled ? "（已禁用）" : "")));
+      row.appendChild(label);
+      list.appendChild(row);
+    });
+    if (!list.children.length) list.textContent = "没有可选择的账号";
+  }
+  document.getElementById("setTaskAllAccounts").addEventListener("change", function () {
+    document.getElementById("taskAccountChoices").disabled = this.checked;
+  });
 
   function renderTaskSchedules(settings) {
     var host = document.getElementById("taskSchedule");
@@ -3250,14 +3288,23 @@ details.fold > div { padding: 0 0 8px; }
   });
 
 
-  // 勾选的账号（未勾选时为全部）依次一键完成。
+  function selectedTaskAccountIDs() {
+    var ids = new Set(selectedAccountIDs());
+    var targets = ((lastStatus && lastStatus.accounts) || []).filter(function (account) {
+      return !account.disabled && ids.has(account.auth_id);
+    }).map(function (account) { return account.auth_id; });
+    if (!targets.length) banner("warn", "请先在账号列表勾选要执行的启用账号", 5000);
+    return targets;
+  }
+
+  // 只对勾选的启用账号依次执行。
   //
   // 这是耗时操作（含真实对话），后端已经改成后台任务：POST 只负责启动并
   // 返回任务编号，页面按 3 秒轮询进度，跑完再一次性汇报结果。
   document.getElementById("btnAutoAll").addEventListener("click", function () {
-    var ids = selectedAccountIDs();
-    var scope = ids.length ? ids.length + " 个选中账号" : "全部账号";
-    if (!window.confirm("将对" + scope + "依次执行成长任务一键完成。\n\n"
+    var ids = selectedTaskAccountIDs();
+    if (!ids.length) return;
+    if (!window.confirm("将对" + ids.length + " 个选中账号" + "依次执行成长任务一键完成。\n\n"
       + "专家类、技能、夜猫子任务含真实对话，会消耗账号额度；\n"
       + "每个账号约需 1-2 分钟，账号多时请耐心等待。\n\n确认继续？")) {
       return;
@@ -3306,7 +3353,7 @@ details.fold > div { padding: 0 0 8px; }
           var errs = results.filter(function (r) { return r.status === "error"; }).length;
           lines.push((entry.label || "") + "：完成 " + done + (errs ? "，失败 " + errs : ""));
         });
-        banner("ok", "全部账号执行完毕 —— " + (lines.join("；") || result.message || "无结果"), 5000);
+        banner("ok", "所选账号执行完毕 —— " + (lines.join("；") || result.message || "无结果"), 5000);
         loadStatus(true);
       }).catch(function (err) {
         clearInterval(timer);
@@ -3353,7 +3400,8 @@ details.fold > div { padding: 0 0 8px; }
     });
   }
   document.getElementById("btnCheckin").addEventListener("click", function () {
-    runCheckin(selectedAccountIDs(), this);
+    var ids = selectedTaskAccountIDs();
+    if (ids.length) runCheckin(ids, this);
   });
   document.getElementById("btnScan").addEventListener("click", function () {
     banner("ok", "正在扫描全部账号…", 0);
@@ -3365,7 +3413,9 @@ details.fold > div { padding: 0 0 8px; }
   });
   document.getElementById("btnRunQueue").addEventListener("click", function () {
     var conc = parseInt(document.getElementById("queueConc").value, 10) || 1;
-    api("POST", "/tasks/run", { concurrency: conc, growth: true, school: true }).then(function (result) {
+    var ids = selectedTaskAccountIDs();
+    if (!ids.length) return;
+    api("POST", "/tasks/run", { concurrency: conc, growth: true, school: true, account_ids: ids }).then(function (result) {
       if (!result) return;
       if (!result.started) { banner("ok", result.message || "没有待办"); return; }
       lastQueueSeq = result.seq;
@@ -3385,6 +3435,12 @@ details.fold > div { padding: 0 0 8px; }
       model_name_tag: (document.getElementById("setModelNameTag") || {}).value || "off",
       task_schedules: {}
     };
+    if (lastStatus) {
+      payload.task_all_accounts = document.getElementById("setTaskAllAccounts").checked;
+      if (!payload.task_all_accounts) {
+        payload.task_account_ids = Array.from(document.querySelectorAll("#taskAccountList input:checked"), function (box) { return box.value; });
+      }
+    }
     document.querySelectorAll("#taskSchedule input[data-task-kind]").forEach(function (input) {
       var raw = (input.value || "").trim();
       if (!raw) return;

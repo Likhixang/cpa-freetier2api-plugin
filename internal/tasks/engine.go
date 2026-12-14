@@ -204,11 +204,12 @@ func (s *Service) effectiveAutoCheckin() bool {
 // effectiveSettings 返回页面设置与配置合并后的可读视图。
 func (s *Service) effectiveSettings() map[string]any {
 	return map[string]any{
-		"auto_checkin":    s.effectiveAutoCheckin(),
-		"auto_checkin_at": s.checkinAt(),
-		"auto_tasks":      s.effectiveAutoTasks(),
-		"schedule":        s.effectiveSchedule(),
-		"task_specs":      s.catalog.Specs(),
+		"auto_checkin":     s.effectiveAutoCheckin(),
+		"auto_checkin_at":  s.checkinAt(),
+		"task_account_ids": s.deps.State().TaskAccountIDs,
+		"auto_tasks":       s.effectiveAutoTasks(),
+		"schedule":         s.effectiveSchedule(),
+		"task_specs":       s.catalog.Specs(),
 	}
 }
 
@@ -216,11 +217,13 @@ func (s *Service) effectiveSettings() map[string]any {
 //
 // targets 为空表示全部账号；非空时只遍历命中的那些（管理端的批量勾选）。
 func (s *Service) forEachAccount(ctx context.Context, callbackID string, targets []string, fn func(context.Context, *accountContext) error) {
+	s.forEachAccountWithOptions(ctx, callbackID, auth.Options{Targets: targets}, fn)
+}
+
+func (s *Service) forEachAccountWithOptions(ctx context.Context, callbackID string, opts auth.Options, fn func(context.Context, *accountContext) error) {
 	cfg := s.deps.Config()
-	accounts, failures := s.deps.Pool().Load(ctx, callbackID, auth.Options{
-		Targets:       targets,
-		EnabledRealms: cfg.EnabledRealms,
-	})
+	opts.EnabledRealms = cfg.EnabledRealms
+	accounts, failures := s.deps.Pool().Load(ctx, callbackID, opts)
 	for _, failure := range failures {
 		logger.Debug("skip account %s: %s", core.FirstNonEmpty(failure.Entry.Name, failure.Entry.ID), failure.Message)
 	}
@@ -232,6 +235,18 @@ func (s *Service) forEachAccount(ctx context.Context, callbackID string, targets
 			return
 		}
 	}
+}
+
+// forEachScheduledAccount applies the saved scope to tasks but not token maintenance.
+func (s *Service) forEachScheduledAccount(ctx context.Context, kind string, fn func(context.Context, *accountContext) error) {
+	ids := s.deps.State().TaskAccountIDs
+	if kind == core.TaskKindKeepalive {
+		ids = nil
+	}
+	if ids != nil && len(ids) == 0 {
+		return
+	}
+	s.forEachAccountWithOptions(ctx, "", auth.Options{Targets: ids, ExactTargets: ids != nil}, fn)
 }
 
 // accountContext 是遍历中单个账号的上下文。
@@ -265,15 +280,15 @@ func (a *accountContext) label() string {
 
 // ---- 定时任务族（原 tasks_schedule.go） ----
 
-// runCheckinAll 执行全账号签到，并在启用自动任务时驱动从属闭环。
+// runCheckinAll 对排程选中的账号签到，并在启用自动任务时驱动从属闭环。
 func (s *Service) runCheckinAll(ctx context.Context) {
 	if !s.effectiveAutoCheckin() {
 		logger.Debug("checkin skipped: auto checkin is disabled")
 		return
 	}
-	logger.Info("checkin: starting for all accounts")
+	logger.Info("checkin: starting for scheduled accounts")
 	count := 0
-	s.forEachAccount(ctx, "", nil, func(ctx context.Context, account *accountContext) error {
+	s.forEachScheduledAccount(ctx, core.TaskKindCheckin, func(ctx context.Context, account *accountContext) error {
 		if !core.SupportsCheckinFor(account.vendor, account.credential) {
 			return nil
 		}
@@ -313,9 +328,9 @@ func (s *Service) runCheckinAll(ctx context.Context) {
 // 刷新 token，写回由引擎统一做（见 keepalive.go）。这样「合并 → 写宿主 →
 // 落盘」只有一份实现，供应商包也不必依赖 internal/hostbridge。
 func (s *Service) runScheduledFamily(ctx context.Context, kind string) {
-	logger.Info("%s: starting for all accounts", kind)
+	logger.Info("%s: starting for scheduled accounts", kind)
 	done, idle, failed := 0, 0, 0
-	s.forEachAccount(ctx, "", nil, func(ctx context.Context, account *accountContext) error {
+	s.forEachScheduledAccount(ctx, kind, func(ctx context.Context, account *accountContext) error {
 		if kind == core.TaskKindKeepalive {
 			result := s.keepaliveOne(ctx, "", account)
 			if !result.OK {
@@ -474,7 +489,15 @@ func (s accountScan) MarshalJSON() ([]byte, error) {
 
 // scanAllAccounts 并发扫描每个账号的待办任务。
 func (s *Service) scanAllAccounts(ctx context.Context, callbackID string) []accountScan {
-	loaded := s.collectAccounts(ctx, callbackID, nil)
+	return s.scanSelectedAccounts(ctx, callbackID, nil)
+}
+
+func (s *Service) scanSelectedAccounts(ctx context.Context, callbackID string, ids []string) []accountScan {
+	var loaded []*accountContext
+	s.forEachAccountWithOptions(ctx, callbackID, auth.Options{Targets: ids, ExactTargets: ids != nil}, func(_ context.Context, account *accountContext) error {
+		loaded = append(loaded, account)
+		return nil
+	})
 	scans := auth.RunBatch(loaded, queueMaxConcurrency, func(account *accountContext) (scan accountScan) {
 		defer func() {
 			if r := recover(); r != nil {

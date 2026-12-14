@@ -134,6 +134,8 @@ Configure under `plugins.configs.freetier2api` in `config.yaml` (runtime setting
 | `state_dir` | string | `~/.freetier2api-plugin` | State and cache directory |
 | `log_level` | string | `info` | Log level: `debug` / `info` / `error` |
 
+Use **Settings → Scheduled check-in and task accounts** to choose which accounts run scheduled tasks. Turning off all-account mode and selecting none runs no scheduled tasks. Select enabled accounts before running manual bulk check-ins or tasks. Proxying and token maintenance are unaffected. WorkBuddy Global checks official activity status only; use the official client to complete activity if needed.
+
 ## Project Architecture
 
 ```text

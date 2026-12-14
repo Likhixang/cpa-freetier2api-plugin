@@ -54,7 +54,9 @@ type Failure struct {
 // （core.RealmEnabled），调用方不必各自包一层闭包——那正是此前四处重复的来源。
 // 留空表示不限制，与 core.RealmEnabled(nil, _) == true 一致。
 type Options struct {
-	Targets         []string
+	Targets []string
+	// ExactTargets restricts selection to host auth IDs, never relative aliases.
+	ExactTargets    bool
 	Filter          func(Account) bool
 	EnabledRealms   []string
 	IncludeDisabled bool
@@ -80,7 +82,10 @@ func (p *Pool) Load(ctx context.Context, callbackID string, opts Options) ([]Acc
 		if !opts.IncludeDisabled && !entry.Usable() {
 			continue
 		}
-		if len(wanted) > 0 && !wanted[entry.ID] && !wanted[entry.Name] && !wanted[entry.AuthIndex] {
+		if opts.ExactTargets && !wanted[core.FirstNonEmpty(entry.ID, entry.Name)] {
+			continue
+		}
+		if !opts.ExactTargets && len(wanted) > 0 && !wanted[entry.ID] && !wanted[entry.Name] && !wanted[entry.AuthIndex] {
 			continue
 		}
 		raw, filePath, okRaw := hostbridge.AuthJSONAndPath(ctx, callbackID, entry.AuthIndex)

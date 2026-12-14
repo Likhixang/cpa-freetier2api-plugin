@@ -11,12 +11,14 @@ import (
 )
 
 type settingsUpdateRequest struct {
-	AutoCheckin   *bool            `json:"auto_checkin"`
-	AutoCheckinAt string           `json:"auto_checkin_at"`
-	AutoTasks     *bool            `json:"auto_tasks"`
-	PromptMode    *string          `json:"prompt_mode"`
-	ModelNameTag  *string          `json:"model_name_tag"`
-	TaskSchedules map[string][]int `json:"task_schedules"`
+	AutoCheckin     *bool            `json:"auto_checkin"`
+	AutoCheckinAt   string           `json:"auto_checkin_at"`
+	AutoTasks       *bool            `json:"auto_tasks"`
+	PromptMode      *string          `json:"prompt_mode"`
+	ModelNameTag    *string          `json:"model_name_tag"`
+	TaskSchedules   map[string][]int `json:"task_schedules"`
+	TaskAllAccounts *bool            `json:"task_all_accounts"`
+	TaskAccountIDs  []string         `json:"task_account_ids"`
 
 	// Deprecated: 兼容旧版页面/脚本的固定字段。
 	CheckinHours   []int `json:"checkin_hours"`
@@ -53,6 +55,20 @@ func (s *Service) handleSettingsRequest(req pluginapi.ManagementRequest) plugina
 	// 触发宿主配置重载（与别名/禁用同一条通道），把模型注册表重建出来。
 	registryDirty := false
 	s.deps.MutateState(func(current *state.State) {
+		if body.TaskAllAccounts != nil && *body.TaskAllAccounts {
+			current.TaskAccountIDs = nil
+			changed["task_account_ids"] = current.TaskAccountIDs
+		} else if body.TaskAccountIDs != nil || body.TaskAllAccounts != nil {
+			current.TaskAccountIDs = make([]string, 0, len(body.TaskAccountIDs))
+			seen := make(map[string]bool, len(body.TaskAccountIDs))
+			for _, id := range body.TaskAccountIDs {
+				if id = strings.TrimSpace(id); id != "" && !seen[id] {
+					seen[id] = true
+					current.TaskAccountIDs = append(current.TaskAccountIDs, id)
+				}
+			}
+			changed["task_account_ids"] = current.TaskAccountIDs
+		}
 		if body.AutoCheckin != nil {
 			current.AutoCheckin = body.AutoCheckin
 			changed["auto_checkin"] = *body.AutoCheckin
