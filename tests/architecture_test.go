@@ -352,6 +352,7 @@ var vendorRequiredFiles = []string{
 }
 
 var vendorOptionalFiles = []string{
+	"checkin.go",
 	"tasks.go",
 }
 

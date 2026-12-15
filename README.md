@@ -158,6 +158,7 @@ package main / cgo        C ABI 入口（main.go / cgo.go）
        │    ├─ models.go            [必备] 模型目录/探测 + bundledModels() 兜底
        │    ├─ errors.go            [必备] 上游错误分类与可重试判定
        │    ├─ login.go             [必备] AuthMode + 登录流程 + 续期（只能有一个）
+       │    ├─ checkin.go           [可选] 独立的每日签到协议
        │    ├─ tasks.go             [可选] 额度/签到/套餐领取/任务/每日奖励/账号资料
        │    ├─ *_test.go            [按需] 与源码同目录；实况测试用 *_live_test.go
        │    └─ assets/              [按需] go:embed 的内嵌资源
