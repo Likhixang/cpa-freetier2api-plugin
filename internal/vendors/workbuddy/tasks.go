@@ -1225,7 +1225,7 @@ const (
 	TaskKindBlackcat = "blackcat"
 	TaskKindSchool   = "school"
 	TaskKindStreak   = "streak"
-	// TaskKindDailyBonus 是国际版专属任务族：每日活跃奖励（国际版签到）。
+	// TaskKindDailyBonus 保留旧排程键，仅检查国际版活跃状态。
 	TaskKindDailyBonus = "dailybonus"
 )
 
@@ -1237,8 +1237,8 @@ func TaskSpecsFor(region Region) []core.TaskSpec {
 		return []core.TaskSpec{
 			{
 				Kind:         TaskKindDailyBonus,
-				Label:        "每日活跃奖励",
-				Description:  "仅检查国际版今日活跃状态；未完成时请使用官方客户端",
+				Label:        "今日活跃状态",
+				Description:  "只读国际版成长热力图，不签到、不领取积分",
 				DefaultHours: globalDailyBonusHours,
 				Manual:       true,
 				Route:        "/dailybonus",
@@ -1495,8 +1495,7 @@ func (v *adapter) RunAllTasks(ctx context.Context, cred *core.Credential) []core
 		})
 	}
 	if v.region.IsGlobal() {
-		// 国际版没有成长任务体系：可自动领取的福利只有每日活跃奖励，
-		// 已由上面的签到行覆盖，这里不再补空行。
+		// 国际版签到已由上面的签到行覆盖，不执行国内版成长任务。
 		return results
 	}
 	client := v.client(ctx)
@@ -2064,7 +2063,7 @@ func tailOf(text string, n int) string {
 	return text[len(text)-n:]
 }
 
-// 本文件实现国际版（global）账号的「每日活跃奖励」，即国际版的签到。
+// 以下只读国际版（global）账号的成长热力图，与每日签到无关。
 //
 // 热力图只反映官方活动。未点亮不代表请求失败，且不进行人工上报。
 
@@ -2571,10 +2570,10 @@ func (c *Client) DailyCheckin(cred *Credential) (*CheckinResult, error) {
 		return nil, fmt.Errorf("realm %s is disabled by plugin configuration", region)
 	}
 	endpoints := GetEndpoints(region)
-	paths := []string{dailyCheckinPathV2}
 	if region.IsGlobal() {
-		paths = []string{dailyCheckinPath, dailyCheckinPathV2}
+		return c.globalDailyCheckin(cred, endpoints.BillingBase)
 	}
+	paths := []string{dailyCheckinPathV2}
 
 	// 状态预查失败不阻断领取：把瞬时故障当成「不能签到」会让账号整天漏签。
 	if status, errStatus := c.CheckinActivityStatus(cred); errStatus == nil && status != nil {
@@ -2656,7 +2655,11 @@ func (c *Client) claimDailyCheckin(cred *Credential, url string) (status int, co
 	if errReq != nil {
 		return 0, 0, "", nil, nil, fmt.Errorf("build checkin request: %w", errReq)
 	}
-	c.applyBillingHeaders(req, cred)
+	if cred.Realm().IsGlobal() {
+		c.applyGlobalCheckinHeaders(req, cred)
+	} else {
+		c.applyBillingHeaders(req, cred)
+	}
 
 	resp, errDo := c.shortClient().Do(req)
 	if errDo != nil {

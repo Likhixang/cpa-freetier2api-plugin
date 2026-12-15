@@ -507,12 +507,6 @@ func realmField(level map[string]any) Region {
 	return ""
 }
 
-// 本文件实现 WorkBuddy（国内版）的每日签到。
-//
-// daily-checkin 端点只有国内版入账；国际版的每日收入路径是每日活跃奖励
-// （活跃信标，见 tasks.go），由 Checkin/RunScheduled 按 realm 分流，
-// 不应把国际版凭证打进这里的端点。
-
 // 本文件实现 WorkBuddy 的凭证续期。
 //
 // 续期链路：POST <ChatBase>/v2/plugin/auth/token，用 X-Refresh-Token 头

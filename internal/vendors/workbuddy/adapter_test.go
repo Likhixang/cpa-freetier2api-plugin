@@ -146,10 +146,14 @@ func TestCheckinUnsupportedReasonEnterprise(t *testing.T) {
 		t.Fatalf("企业账号的不可签到原因必须可读，得到 %q", reason)
 	}
 
-	// 国际版走每日活跃奖励，与国内版签到端点无关。
 	global := testGlobalCredential("uid-global-enterprise")
 	global.EnterpriseID = "ent-global"
-	if reason := checkinUnsupportedReason(global); reason != "" {
-		t.Fatalf("国际版活跃奖励不受国内企业判定影响，得到 reason=%q", reason)
+	if reason := checkinUnsupportedReason(global); !strings.Contains(reason, "企业账号") {
+		t.Fatalf("国际版签到同样只面向个人账号，得到 reason=%q", reason)
+	}
+	global.EnterpriseID = ""
+	global.AccessToken = ""
+	if reason := checkinUnsupportedReason(global); !strings.Contains(reason, "个人账号登录") {
+		t.Fatalf("国际版签到需要登录凭证，得到 reason=%q", reason)
 	}
 }

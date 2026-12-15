@@ -522,7 +522,6 @@ const (
 const (
 	billingMeterPath   = "/billing/meter/get-user-resource"
 	billingMeterPathV2 = "/v2/billing/meter/get-user-resource"
-	dailyCheckinPath   = "/billing/meter/daily-checkin"
 	dailyCheckinPathV2 = "/v2/billing/meter/daily-checkin"
 	// checkinActivityStatusPath 是签到状态的权威来源（不是 checkin-status：
 	// 后者返回占位数据，会让人误判「活动未开启」）。

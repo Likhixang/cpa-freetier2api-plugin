@@ -263,7 +263,7 @@ func (v *adapter) Quota(ctx context.Context, cred *core.Credential) (*pluginapi.
 
 // Checkin 执行一次签到。
 //
-// CN 调 daily-checkin 端点；global 只从成长热力图确认今日活跃。
+// 两个区域都走各自计费域的每日签到；成长热力图不是签到凭证。
 func (v *adapter) Checkin(ctx context.Context, cred *core.Credential) (*core.CheckinResult, error) {
 	if !v.SupportsCheckin() {
 		return nil, nil
@@ -277,24 +277,15 @@ func (v *adapter) Checkin(ctx context.Context, cred *core.Credential) (*core.Che
 		// 这不是故障，也不该记成「今日已签到」：如实跳过并给出原因。
 		return &core.CheckinResult{NotRecorded: true, Message: reason}, nil
 	}
-	client := v.client(ctx)
-	if v.region.IsGlobal() {
-		result, errBonus := client.GlobalDailyBonus(ctx, native)
-		if errBonus != nil {
-			return nil, errBonus
-		}
-		return &core.CheckinResult{
-			NotRecorded: result.NotRecorded, Already: result.Already,
-			Streak: result.Streak, Message: result.Message,
-		}, nil
-	}
-	result, errCheckin := client.DailyCheckin(native)
+	result, errCheckin := v.client(ctx).DailyCheckin(native)
 	if errCheckin != nil {
 		return nil, errCheckin
 	}
 	message := "今天已经签到过了（幂等，无新增）"
 	if result.NotRecorded {
 		message = core.FirstNonEmpty(result.Message, "本次未领取到签到奖励")
+	} else if !result.Already && v.region.IsGlobal() {
+		message = fmt.Sprintf("签到成功：+%d 积分", result.Credit)
 	} else if !result.Already {
 		message = fmt.Sprintf("签到成功：+%d 积分 +%d 能量", result.Credit, result.Energy)
 	}
@@ -419,8 +410,7 @@ func (v *adapter) client(ctx context.Context) *Client {
 
 // SupportsCheckin 报告本区域是否提供签到。
 //
-// CN 走 daily-checkin 端点；global 走每日活跃奖励（见 tasks.go），
-// 两个域都有每日收入路径，因此恒为 true。
+// 两个区域都提供个人账号签到。
 func (v *adapter) SupportsCheckin() bool { return true }
 
 // SupportsCheckinFor 实现 core.CheckinCapability：按账号判定签到是否可用。
@@ -437,18 +427,16 @@ func (v *adapter) CheckinUnsupportedReason(cred *core.Credential) string {
 	return checkinUnsupportedReason(native)
 }
 
-// checkinUnsupportedReason 判定该凭证是否没有签到活动。
-//
-// 企业账号请求 daily-checkin 恒得到 400 code 10001「企业账号不支持该操作」；
-// 企业额度按月度周期自动回满，本来就没有签到这条收入路径。
-// 只看国内版：国际版的每日活跃奖励是另一套链路（信标 + 次日发放），
-// 与国内版签到端点无关。
+// checkinUnsupportedReason 判定该凭证能否使用个人账号的签到活动。
 func checkinUnsupportedReason(cred *Credential) string {
-	if cred == nil || cred.Realm().IsGlobal() {
+	if cred == nil {
 		return ""
 	}
 	if strings.TrimSpace(cred.EnterpriseIDValue()) != "" {
 		return "企业账号不支持签到：企业额度按月度周期自动回满"
+	}
+	if cred.Realm().IsGlobal() && strings.TrimSpace(cred.AccessTokenValue()) == "" {
+		return "国际版签到需要个人账号登录，不能仅使用设备令牌或 API Key"
 	}
 	return ""
 }
