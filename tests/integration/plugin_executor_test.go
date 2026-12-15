@@ -225,44 +225,43 @@ func TestExecutorRejectsUnsupportedFormat(t *testing.T) {
 	_ = http.StatusOK
 }
 
-// TestQuotaResetDomesticAndGlobal 验证国内版签到与国际版只读活跃检查。
+// TestQuotaResetDomesticAndGlobal 验证国内版和国际版签到。
 func TestQuotaResetDomesticAndGlobal(t *testing.T) {
 	host := installFakeHost(t)
 	setupTestPlugin(t)
 
 	host.addAccount("1", "cn-account", personalCredentialJSON("cn", "cn1"))
-	host.addAccount("2", "global-account", sampleCredentialJSON("global", "g1"))
+	host.addAccount("2", "global-account", personalCredentialJSON("global", "g1"))
 	// 企业账号（带 enterpriseId）：没有签到活动，应给出可解释的「不支持」。
 	host.addAccount("3", "cn-enterprise-account", sampleCredentialJSON("cn", "cn-ent"))
 	host.setUpstream(func(method, url, body string) fakeUpstreamResponse {
+		switch url {
+		case "https://www.workbuddy.ai/v2/billing/meter/checkin-activity-status":
+			return fakeUpstreamResponse{Status: http.StatusOK, Body: `{"code":0,"data":{"active":true,"today_checked_in":false}}`}
+		case "https://www.workbuddy.ai/v2/billing/meter/daily-checkin":
+			return fakeUpstreamResponse{Status: http.StatusOK, Body: `{"code":0,"data":{"credit":25}}`}
+		}
 		if strings.Contains(url, "daily-checkin") {
 			return fakeUpstreamResponse{
 				Status: http.StatusOK,
 				Body:   `{"code":0,"data":{"credit":10,"energy":5,"streak":3}}`,
 			}
 		}
-		// 国际版热力图未点亮：不模拟活动，也不报告领取成功。
-		if strings.Contains(url, "/activity/growth/heatmap") {
-			return fakeUpstreamResponse{
-				Status: http.StatusOK,
-				Body:   `{"code":0,"data":{"cells":[{"date":"2026-10-18","score":0}]}}`,
-			}
-		}
-		if strings.Contains(url, "/v2/report") {
-			t.Error("global quota reset must not submit synthetic activity")
+		if strings.Contains(url, "/v2/report") || strings.Contains(url, "/activity/growth/heatmap") {
+			t.Error("quota reset must use billing, not the activity or reporting endpoints")
 			return fakeUpstreamResponse{Status: http.StatusBadRequest, Body: `{"code":10001}`}
 		}
 		return fakeUpstreamResponse{Status: http.StatusNotFound, Body: `{"code":404}`}
 	})
 
-	// 国际版账号只查询活动，未完成时提示使用官方客户端。
+	// 国际版账号通过计费 API 签到，回执应透传积分。
 	resGlobal := callMethod(t, pluginabi.MethodQuotaReset, pluginapi.QuotaResetRequest{AuthID: "2"})
 	var respGlobal pluginapi.QuotaResetResponse
 	if errUnmarshal := json.Unmarshal(resGlobal, &respGlobal); errUnmarshal != nil {
 		t.Fatalf("decode global quota reset: %v", errUnmarshal)
 	}
-	if respGlobal.Success || !strings.Contains(respGlobal.Message, "官方客户端") {
-		t.Fatalf("global quota reset should show incomplete official activity: %+v", respGlobal)
+	if !respGlobal.Success || !strings.Contains(respGlobal.Message, "+25 积分") {
+		t.Fatalf("global quota reset should show the billing receipt: %+v", respGlobal)
 	}
 
 	// 国内版账号重置应成功执行签到
