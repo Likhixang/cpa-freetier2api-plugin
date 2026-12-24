@@ -206,8 +206,8 @@ func ApplyTraeHeaders(req *http.Request, cred *Credential, cfg Config, stream bo
 	req.Header.Set("Authorization", "Cloud-IDE-JWT "+at)
 	req.Header.Set("X-Cloudide-Token", at)
 	req.Header.Set("X-Ide-Token", at)
-	if cred.UID != "" {
-		req.Header.Set("X-Uid", cred.UID)
+	if uid := traeUserID(cred); uid != "" {
+		req.Header.Set("X-Uid", uid)
 	}
 	req.Header.Set("X-App-Id", cfg.AppID)
 	req.Header.Set("X-App-Version", "default")
@@ -2108,7 +2108,7 @@ func newChatProcessor(src []byte, onDelta deltaEmitter) *chatProcessor {
 // processPayload 处理一帧 SSE data；done=true 表示遇到上游终止帧（done 事件）。
 func (p *chatProcessor) processPayload(event string, payload map[string]any) (bool, error) {
 	if event == "error" {
-		return false, fmt.Errorf("trae upstream error: code=%s msg=%s", scalarString(payload["code"]), asString(payload["message"]))
+		return false, classifyStreamError(payload)
 	}
 	if event == "token_usage" {
 		if u := mapUsage(payload); u != nil {

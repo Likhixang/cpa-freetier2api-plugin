@@ -77,12 +77,12 @@ func (c *catalogCache) resolve(ctx context.Context, model string, cfg Config, cr
 	}
 	entry, okEntry := c.load(ctx, cred, cfg)
 	if !okEntry {
-		return ResolvedModel{}, fmt.Errorf("trae 模型目录暂不可用，请稍后重试")
+		return ResolvedModel{}, &core.Failure{Kind: core.FailureKindTransient, Msg: "trae 模型目录暂不可用，请稍后重试"}
 	}
 	if resolved, okResolved := entry.models[strings.ToLower(requested)]; okResolved {
 		return resolved, nil
 	}
-	return ResolvedModel{}, fmt.Errorf("模型 %s 不在该账号的可用目录中", requested)
+	return ResolvedModel{}, &core.Failure{Kind: core.FailureKindNotFound, Code: "model_not_found", Msg: "模型 " + requested + " 不在该账号的可用目录中"}
 }
 
 // load 读取账号的模型目录缓存；过期则重新拉取，拉取失败沿用旧条目。
@@ -300,7 +300,9 @@ func fetchCatalog(ctx context.Context, cred *Credential, cfg Config) (catalogEnt
 	req.Header.Set("X-Cloudide-Token", cred.AccessToken)
 	req.Header.Set("X-Ide-Token", cred.AccessToken)
 	if cred.UID != "" {
-		req.Header.Set("X-Uid", cred.UID)
+		if uid := traeUserID(cred); uid != "" {
+			req.Header.Set("X-Uid", uid)
+		}
 	}
 	req.Header.Set("X-App-Id", cfg.AppID)
 	req.Header.Set("X-App-Version", "default")

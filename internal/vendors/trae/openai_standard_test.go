@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"freetier2api-plugin/internal/core"
 )
 
 // 辅助：生成一帧 SSE 事件（通过 json.Marshal 避免手写转义出错）。
@@ -684,5 +686,85 @@ func TestChatNativeShellFrameDoesNotConsumeIndexOrBlockSingle(t *testing.T) {
 	}
 	if got := len(toolCallsOf(firstChoiceMessage(t, resp))); got != 1 {
 		t.Fatalf("原生 parallel=false 应只返回 1 个工具, got %d", got)
+	}
+}
+
+// ---- 上游 SSE 错误分类与真实 UID 测试 ----
+
+func TestSSEErrorEventsMapToClassifiedStatusNot502(t *testing.T) {
+	cases := []struct {
+		code      int
+		msg       string
+		wantHTTP  int
+		wantRetry bool
+	}{
+		{4011, "rate limit exceeded", 429, true},
+		{1005, "", 402, true},
+		{4023, "the model is unknown", 404, true},
+		{4001, "token expired", 401, false},
+	}
+	for _, tc := range cases {
+		payload := map[string]any{"code": tc.code, "message": tc.msg}
+		f := classifyStreamError(payload)
+		if f.HTTPStatus() != tc.wantHTTP {
+			t.Errorf("code=%d HTTPStatus=%d, want %d", tc.code, f.HTTPStatus(), tc.wantHTTP)
+		}
+		if f.Retryable() != tc.wantRetry {
+			t.Errorf("code=%d Retryable=%v, want %v", tc.code, f.Retryable(), tc.wantRetry)
+		}
+		pe := core.ToPluginError(f).(*core.PluginError)
+		if pe.HTTPStatus != tc.wantHTTP {
+			t.Errorf("code=%d ToPluginError HTTPStatus=%d, want %d", tc.code, pe.HTTPStatus, tc.wantHTTP)
+		}
+	}
+
+	// 端到端：Chat 遇到 4011 SSE error 帧时应返回带分类的 429 错误，而不是 502
+	sse := testSSEFrame("error", map[string]any{"code": 4011, "message": "exceeded the rate limit"})
+	_, err := runChatWithSSE(t, toolsReqPrefix, sse)
+	if err == nil {
+		t.Fatal("4011 应返回错误")
+	}
+	pe := core.ToPluginError(err).(*core.PluginError)
+	if pe.HTTPStatus != 429 {
+		t.Errorf("4011 SSE 经 ToPluginError 应为 429, 实际 %d (err=%v)", pe.HTTPStatus, err)
+	}
+
+	// 模型不在目录时应映射为 404 而非 502
+	_, errM := runChatWithSSE(t, "{\"model\":\"not-exist-model-xyz\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}", testSSEFrame("done", map[string]any{}))
+	if errM == nil {
+		t.Fatal("不存在模型应报错")
+	}
+	peM := core.ToPluginError(errM).(*core.PluginError)
+	if peM.HTTPStatus != 404 {
+		t.Errorf("模型不在目录应映射为 404, 实际 %d", peM.HTTPStatus)
+	}
+}
+
+func TestHeadersAndRefreshUseRealJWTUID(t *testing.T) {
+	jwtTok := "eyJhbGciOiJSUzI1NiJ9.eyJkYXRhIjp7ImlkIjoiMjQ4NzU3MzY4NzMxNzg2OCJ9LCJleHAiOjE3OTM2MTM1Mjd9.sig"
+	cred := &Credential{AccessToken: jwtTok, RefreshToken: "rt-1", UID: "traecn-2487573687317868"}
+	req, _ := http.NewRequest(http.MethodPost, "https://example.com", nil)
+	cfg := ConfigFor(RegionCN)
+	ApplyTraeHeaders(req, cred, cfg, true)
+	if got := req.Header.Get("X-Uid"); got != "2487573687317868" {
+		t.Errorf("X-Uid 应来自 JWT 真实 ID, got %q", got)
+	}
+
+	stubHost(t)
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &gotBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{\"Result\":{\"Token\":\"new-tok\",\"RefreshToken\":\"new-rt\",\"TokenExpireAt\":1893456000}}"))
+	}))
+	defer srv.Close()
+	cfg.RefreshHost = srv.URL
+	_, _, err := RefreshCredential(context.Background(), cred, cfg)
+	if err != nil {
+		t.Fatalf("RefreshCredential: %v", err)
+	}
+	if gotBody["UserID"] != "2487573687317868" {
+		t.Errorf("刷新请求 UserID 应为真实数字 ID, got %v", gotBody["UserID"])
 	}
 }
