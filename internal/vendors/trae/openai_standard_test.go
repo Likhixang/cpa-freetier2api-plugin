@@ -39,7 +39,7 @@ func runChatWithSSE(t *testing.T, reqBody, sse string) (map[string]any, error) {
 	}))
 	defer server.Close()
 
-	body, err := Chat(context.Background(), "", ChatRequest{
+	body, err := chatRaw(context.Background(), "", ChatRequest{
 		Credential: testCredential(),
 		Profile:    testConfig(t, server.URL),
 		Body:       []byte(reqBody),

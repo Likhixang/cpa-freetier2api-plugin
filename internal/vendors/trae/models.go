@@ -482,3 +482,177 @@ func (c *catalogCache) fetchModels(ctx context.Context, cred *Credential, cfg Co
 	}
 	return out, nil
 }
+
+// ---- Remote（SOLO Agent）通道模型目录 ----
+
+type remoteModelEntry struct {
+	Name      string
+	Custom    map[string]any
+	ConfigSrc int
+}
+
+type remoteCatalogCache struct {
+	mu        sync.Mutex
+	models    map[string]map[string]remoteModelEntry
+	list      map[string][]Model
+	fetchedAt map[string]time.Time
+}
+
+// load 拉取并缓存 Remote /api/remote/v1/models 目录（按账号+host 隔离）。
+func (c *remoteCatalogCache) load(ctx context.Context, cred *Credential, cfg Config, force bool) (map[string]remoteModelEntry, []Model, bool) {
+	if c == nil || cred == nil {
+		return nil, nil, false
+	}
+	host := strings.TrimRight(cfg.ChatHost, "/")
+	if host == "" {
+		host = HostChatCN
+	}
+	key := traeUserID(cred) + "|" + host
+
+	c.mu.Lock()
+	if c.models != nil && !force {
+		if t, ok := c.fetchedAt[key]; ok && time.Since(t) < catalogTTL {
+			m, l := c.models[key], c.list[key]
+			c.mu.Unlock()
+			return m, l, true
+		}
+	}
+	c.mu.Unlock()
+
+	url := host + "/api/remote/v1/models?functions=solo_agent_remote%2Csolo_work_remote%2Csolo_design_remote&show_custom_model=true"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, nil, false
+	}
+	applyRemoteHeaders(req, cred, cfg, false)
+
+	resp, errDo := hostbridge.Client(ctx, perRequestTimeout).Do(req)
+	if errDo != nil {
+		return nil, nil, false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, errRead := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if errRead != nil || resp.StatusCode >= 400 {
+		return nil, nil, false
+	}
+
+	byName := parseRemoteCatalogModels(raw)
+	if len(byName) == 0 {
+		return nil, nil, false
+	}
+	publicList := make([]Model, 0, len(byName))
+	for _, e := range byName {
+		meta := Model{
+			ID:            e.Name,
+			Name:          e.Name,
+			Description:   "Remote SOLO Agent 通道模型",
+			ContextWindow: 200000,
+			MaxTokens:     32768,
+			SupportsTools: true,
+		}
+		if dn, ok := e.Custom["display_name"].(string); ok && strings.TrimSpace(dn) != "" {
+			meta.Name = strings.TrimSpace(dn)
+		}
+		if cw, ok := e.Custom["context_window_tokens"].(map[string]any); ok {
+			switch v := cw["dev"].(type) {
+			case float64:
+				if v > 0 {
+					meta.ContextWindow = int(v)
+				}
+			case int:
+				if v > 0 {
+					meta.ContextWindow = v
+				}
+			}
+		}
+		if rc, ok := e.Custom["reasoning_effort_config"].(map[string]any); ok {
+			if st, ok := rc["support_thinking"].(bool); ok {
+				meta.IsReasoning = st
+			}
+		}
+		if fs, ok := e.Custom["features"].(string); ok && fs != "" {
+			meta.Credits = consumptionRate(json.RawMessage(fs))
+		}
+		publicList = append(publicList, meta)
+	}
+
+	c.mu.Lock()
+	if c.models == nil {
+		c.models = map[string]map[string]remoteModelEntry{}
+		c.list = map[string][]Model{}
+		c.fetchedAt = map[string]time.Time{}
+	}
+	c.models[key] = byName
+	c.list[key] = publicList
+	c.fetchedAt[key] = time.Now()
+	c.mu.Unlock()
+	return byName, publicList, true
+}
+
+// parseRemoteCatalogModels 从 /models 响应里递归提取 models 数组。
+// 优先收录 solo_agent_remote 组的条目（与对话侧 agent_type 严格一致）。
+func parseRemoteCatalogModels(raw []byte) map[string]remoteModelEntry {
+	var root any
+	if err := json.Unmarshal(raw, &root); err != nil {
+		return nil
+	}
+	type group struct {
+		fn   string
+		item map[string]any
+	}
+	var groups []group
+	var walk func(v any, groupFn string)
+	walk = func(v any, groupFn string) {
+		switch t := v.(type) {
+		case map[string]any:
+			fn := groupFn
+			for _, k := range []string{"raw_chat_function", "rawChatFunction", "function"} {
+				if s, ok := t[k].(string); ok && strings.TrimSpace(s) != "" {
+					fn = strings.TrimSpace(s)
+					break
+				}
+			}
+			if list, ok := t["models"].([]any); ok {
+				for _, item := range list {
+					if m, ok := item.(map[string]any); ok {
+						groups = append(groups, group{fn: fn, item: m})
+					}
+				}
+			}
+			for _, sub := range t {
+				walk(sub, fn)
+			}
+		case []any:
+			for _, sub := range t {
+				walk(sub, groupFn)
+			}
+		}
+	}
+	walk(root, "")
+
+	byName := map[string]remoteModelEntry{}
+	// 先走一遍非 solo_agent_remote（备用），再覆盖 solo_agent_remote（优先）
+	for _, pass := range []int{0, 1} {
+		for _, g := range groups {
+			isAgent := strings.Contains(strings.ToLower(g.fn), "solo_agent_remote")
+			if (pass == 1) != isAgent {
+				continue
+			}
+			m := g.item
+			name := strings.TrimSpace(core.GetString(m, "name", "config_name", "model_name", "display_name"))
+			if name == "" {
+				continue
+			}
+			cfgSrc := int(core.GetInt64(m, "config_source", "configSource"))
+			if cfgSrc == 0 {
+				cfgSrc = 1
+			}
+			byName[strings.ToLower(name)] = remoteModelEntry{
+				Name:      name,
+				Custom:    m,
+				ConfigSrc: cfgSrc,
+			}
+		}
+	}
+	return byName
+}
