@@ -703,7 +703,7 @@ func RefreshCredential(ctx context.Context, cred *Credential, cfg Config) (*Cred
 		"ClientID":     cfg.ClientID,
 		"RefreshToken": cred.RefreshToken,
 		"ClientSecret": "-",
-		"UserID":       cred.UID,
+		"UserID":       traeUserID(cred),
 	}
 	bodyBytes, _ := json.Marshal(payload)
 

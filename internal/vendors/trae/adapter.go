@@ -25,9 +25,12 @@ type adapter struct {
 	ideVersionMu   sync.RWMutex
 	ideVersion     string
 	ideVersionCode string
+	chatChannel    string
 	sessions       *SessionStore
 	// catalog 是模型目录缓存（按账号），随实例隔离。
 	catalog catalogCache
+	// remoteCatalog 是 Remote（SOLO Agent）通道的模型目录缓存。
+	remoteCatalog remoteCatalogCache
 	// credits 缓存最近一轮目录探测的倍率表（官方模型 ID → 展示文案）。
 	credits core.CreditTable
 }
@@ -131,10 +134,28 @@ func (v *adapter) Configure(_ core.Settings, raw map[string]string) {
 	prefix := v.config.VendorID + "_"
 	version := strings.TrimSpace(raw[prefix+"ide_version"])
 	versionCode := strings.TrimSpace(raw[prefix+"ide_version_code"])
+	channel := strings.ToLower(strings.TrimSpace(raw[prefix+"chat_channel"]))
+	switch channel {
+	case "auto", "remote", "raw":
+	default:
+		channel = "auto"
+	}
 	v.ideVersionMu.Lock()
 	v.ideVersion = version
 	v.ideVersionCode = versionCode
+	v.chatChannel = channel
 	v.ideVersionMu.Unlock()
+}
+
+// channel 返回对话通道策略：auto（默认，llm_raw_chat 被上游 4011 拒绝时回退 Remote）/
+// remote（强制 Remote SOLO Agent 通道）/ raw（只用 llm_raw_chat）。
+func (v *adapter) channel() string {
+	v.ideVersionMu.RLock()
+	defer v.ideVersionMu.RUnlock()
+	if v.chatChannel == "" {
+		return "auto"
+	}
+	return v.chatChannel
 }
 
 // ---- 模型 ----
@@ -147,6 +168,13 @@ func (v *adapter) StaticModels(ctx context.Context) ([]pluginapi.ModelInfo, erro
 	})
 	if !okCred || cred == nil {
 		return nil, fmt.Errorf("trae: 无可用凭证，无法拉取模型目录")
+	}
+	if v.channel() == "remote" {
+		_, models, okR := v.remoteCatalog.load(ctx, cred, v.profile(), true)
+		if !okR || len(models) == 0 {
+			return nil, fmt.Errorf("trae: Remote 模型目录拉取失败")
+		}
+		return v.modelsToPluginAPI(models), nil
 	}
 	models, errModels := v.catalog.fetchModels(ctx, cred, v.profile())
 	if errModels != nil {
@@ -192,11 +220,13 @@ func (v *adapter) Execute(ctx context.Context, cred *core.Credential, req *core.
 		return nil, errNative
 	}
 	payload, errChat := Chat(ctx, "", ChatRequest{
-		Credential: native,
-		Profile:    v.profile(),
-		Body:       req.Payload,
-		Stream:     false,
-		catalog:    &v.catalog,
+		Credential:    native,
+		Profile:       v.profile(),
+		Body:          req.Payload,
+		Stream:        false,
+		Channel:       v.channel(),
+		catalog:       &v.catalog,
+		remoteCatalog: &v.remoteCatalog,
 	})
 	if errChat != nil {
 		return nil, core.ToPluginError(errChat)
@@ -213,11 +243,13 @@ func (v *adapter) ExecuteStream(ctx context.Context, cred *core.Credential, req 
 		return errNative
 	}
 	return ChatStream(ctx, "", ChatRequest{
-		Credential: native,
-		Profile:    v.profile(),
-		Body:       req.Payload,
-		Stream:     true,
-		catalog:    &v.catalog,
+		Credential:    native,
+		Profile:       v.profile(),
+		Body:          req.Payload,
+		Stream:        true,
+		Channel:       v.channel(),
+		catalog:       &v.catalog,
+		remoteCatalog: &v.remoteCatalog,
 	}, sink.Emit)
 }
 
